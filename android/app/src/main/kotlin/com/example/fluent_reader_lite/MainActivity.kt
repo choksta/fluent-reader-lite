@@ -20,9 +20,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun applyEdgeToEdge() {
-        // Per Google's system-bar guidance: content draws behind both bars and
-        // the gesture handle stays transparent. Android 15+ enforces this, but
-        // doing it explicitly also covers the first frame and older devices.
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         @Suppress("DEPRECATION")
@@ -32,9 +29,6 @@ class MainActivity : FlutterActivity() {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // Android 10+ paints a translucent scrim over the navigation bar to
-            // guarantee contrast; that scrim is what makes the gesture bar look
-            // like a solid strip over the content.
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }

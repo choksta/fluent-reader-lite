@@ -57,6 +57,7 @@ enum _ArticleLoadState { Loading, Success, Failure }
 class ArticlePageState extends State<ArticlePage> {
   final _shareButtonKey = GlobalKey();
   WebViewController? _controller;
+  bool _pagePaddingInjected = false;
   Brightness? _brightness;
   int requestId = 0;
   _ArticleLoadState loaded = _ArticleLoadState.Loading;
@@ -222,10 +223,25 @@ class ArticlePageState extends State<ArticlePage> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
+            _pagePaddingInjected = false;
             if (mounted) _onPageReady();
           },
           onPageFinished: (_) {
             if (mounted) _onWebpageReady();
+            // Raw pages get their padding from JS, like the reader layouts do.
+            // Keeping the WebView full-screen means the bar area still shows
+            // page content through the glass instead of a dead white band.
+            if (mounted && _rawWebPage && !_pagePaddingInjected) {
+              _pagePaddingInjected = true;
+              final p = MediaQuery.paddingOf(context);
+              final top = (p.top + kMinInteractiveDimensionCupertino).toInt();
+              final bottom =
+                  (p.bottom + kMinInteractiveDimensionCupertino).toInt();
+              _controller?.runJavaScript(
+                "document.body.style.setProperty('padding-top','${top}px','important');"
+                "document.body.style.setProperty('padding-bottom','${bottom}px','important');",
+              );
+            }
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true) {
@@ -442,20 +458,11 @@ class ArticlePageState extends State<ArticlePage> {
                     ReaderWebView(
                       // A stable key keeps the platform view attached to the
                       // reused controller. Keying by requestId used to force a
-                      // full teardown on every article switch.
+                      // full teardown on every article switch. No view insets:
+                      // reader pages pad from JS and raw pages get theirs in
+                      // onPageFinished, so the bar area keeps showing content.
                       viewKey: const ValueKey("article-webview"),
                       controller: _controller!,
-                      // Reader layouts (local / full content) push their own
-                      // body down from JS so content can still scroll under the
-                      // glass. A raw publisher page has no idea our bars exist,
-                      // so reserve the full status area + bar height or its
-                      // first lines sit underneath the navigation bar.
-                      topInset: _rawWebPage
-                          ? insets.top + kMinInteractiveDimensionCupertino
-                          : 0,
-                      bottomInset: _rawWebPage
-                          ? insets.bottom + kMinInteractiveDimensionCupertino
-                          : 0,
                     )
                   else
                     const SizedBox.shrink(),
