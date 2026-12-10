@@ -143,6 +143,14 @@ async function renderArticle() {
     main.innerHTML = dom.body.innerHTML
     main.classList.add("show")
 
+    // The WebView spans the full screen so content can scroll under the glass
+    // bar. Push the article down by the bar height (minus the html margin the
+    // stylesheet already applies) so the first lines are never hidden.
+    const topInset = data.contentTopInset || 0
+    if (topInset > 0) {
+        document.body.style.paddingTop = Math.max(0, topInset - 16) + "px"
+    }
+
     if (data.trackReading) {
         restoreScrollPosition(data.restorePosition)
         setupScrollTracking()

@@ -294,6 +294,12 @@ class ArticlePageState extends State<ArticlePage> {
       h +=
           '<p id="date">${DateFormat.yMd(Localizations.localeOf(context).toString()).add_Hm().format(item.date)}</p>';
       h += '<article></article>';
+      // The WebView fills the screen so scrolling content can pass under the
+      // glass bar, but the article body itself must start below the bar or the
+      // first lines are hidden. Push the body down by the bar's height.
+      final media = MediaQuery.of(context);
+      final contentTopInset =
+          media.padding.top + kMinInteractiveDimensionCupertino;
       final document = buildArticleDocument(template, {
         'content': content,
         'header': h,
@@ -304,6 +310,7 @@ class ArticlePageState extends State<ArticlePage> {
         'trackReading': Store.getScrollRead(),
         'restorePosition': Store.getReadPosition(item.id),
         'swipeNavigation': Store.getSwipeNav(),
+        'contentTopInset': contentTopInset,
       });
       final controller = await getNewWebviewController();
       if (!mounted || currId != requestId) return;

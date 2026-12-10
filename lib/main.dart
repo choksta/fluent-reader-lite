@@ -40,8 +40,20 @@ void main() async {
   Store.sp = await SharedPreferences.getInstance();
   Global.init();
   if (Platform.isAndroid) {
+    // Edge-to-edge: both bars transparent so content draws behind them, per
+    // Google's system-bar guidance (a transparent gesture bar, never a filled
+    // one). contrastEnforced off removes the scrim Android 15+ adds by default.
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setSystemUIOverlayStyle(
-      SystemUiOverlayStyle(statusBarColor: Colors.transparent),
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+        systemStatusBarContrastEnforced: false,
+      ),
     );
   }
   // Preload the liquid-glass shaders before the first frame.
@@ -160,6 +172,23 @@ class MyApp extends StatelessWidget {
             Widget app = CupertinoUiCompatibilityBridge(
               // ignore: deprecated_member_use
               child: MaterialUiCompatibilityBridge(child: child!),
+            );
+            // Keep both system bars transparent (edge-to-edge) and flip the
+            // icon brightness with the theme so they stay legible.
+            final dark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
+            final iconBrightness = dark ? Brightness.light : Brightness.dark;
+            app = AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: iconBrightness,
+                statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+                systemNavigationBarColor: Colors.transparent,
+                systemNavigationBarDividerColor: Colors.transparent,
+                systemNavigationBarIconBrightness: iconBrightness,
+                systemNavigationBarContrastEnforced: false,
+                systemStatusBarContrastEnforced: false,
+              ),
+              child: app,
             );
             app = Theme(
               data: ThemeData(brightness: CupertinoTheme.brightnessOf(context)),
