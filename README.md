@@ -1,92 +1,85 @@
-<p align="center">
-  <img width="120" height="120" src="https://github.com/yang991178/fluent-reader/raw/master/build/icon.png">
-</p>
-<h3 align="center">Fluent Reader Lite</h3>
-<p align="center">A simplistic mobile RSS client</p>
-<hr />
+# Fluent Reader Lite（本地优先改造版）
 
-## Download
+一款简洁、跨平台、开源的 Android RSS 阅读器。
 
-### iOS
+本项目基于 [Fluent Reader Lite](https://github.com/yang991178/fluent-reader-lite)（作者 Haoyuan Liu，BSD 3-Clause 许可）改造，在原版基础上补充了本地 RSS 订阅、全文提取与关键词过滤等能力。原项目是一款优秀的 RSS 客户端，本分支的改动仅针对个人使用场景，供有类似需求的朋友参考。
 
-- [Download from App Store](https://apps.apple.com/app/id1549611796) ($1.99. This will support development and help cover the $99 annual fee.)
-- [Download from TestFlight](https://testflight.apple.com/join/9fwRtH8C) (Free. Inactive testers may be removed due to TestFlight restrictions.)
+## 下载
 
-### Android
+- **GitHub Releases（推荐）**：前往 [Releases](https://github.com/choksta/fluent-reader-lite/releases) 下载最新 arm64 APK。
+- 仅提供 arm64 版本，适用于 Android 7.0（API 24）及以上。
+- 本包使用独立签名，若从原版或其他渠道安装过，覆盖安装前请先卸载旧版。
 
-- [Download from Google Play](https://play.google.com/store/apps/details?id=me.hyliu.fluent_reader_lite) ($1.99)
-- [Download APK from GitHub Releases](https://github.com/yang991178/fluent-reader-lite/releases) (Free)
+## 主要功能
 
-### Desktop App
+### 本地订阅（无需账号）
 
-The repo of the full-featured desktop app [can be found here](https://github.com/yang991178/fluent-reader).
+- 直接填写 RSS / Atom 或 RSSHub 地址即可订阅，无需注册或登录第三方服务。
+- 抓取采用条件请求（ETag / Last-Modified）与每源刷新间隔（5 / 15 / 30 / 60 / 120 分钟可选），减少不必要的流量与请求。
+- 支持订阅源分组、隐藏源、单源排序等管理。
 
-## Features
+### 阅读体验
 
-<p align="center">
-  <img src="https://github.com/yang991178/fluent-reader-lite/raw/master/assets/demo/demo.png">
-</p>
+- **全文提取**：使用 Mozilla [Readability](https://github.com/mozilla/readability)（Firefox 阅读模式同款算法）从原文网页提取正文，相比早期的 Mercury Parser 更干净、更稳定。
+- 每篇文章可在「RSS 原文 / 全文抓取 / 网页」之间切换阅读方式。
+- 支持深色模式、阅读字号调整、已读置灰。
+- **系统字重跟随**：自动读取 HyperOS / MIUI、ColorOS、OriginOS、MagicOS 等系统的全局字体粗细设置，使 App 文字与系统渲染保持一致（需系统字体为可变字体）。
 
-Fluent Reader Lite is a simplistic, cross-platform, and open-source RSS client.
+### 信息流管理
 
-The following self-hosted and commercial RSS services are supported.
+- **关键词过滤**：支持按正则匹配标题或摘要，命中的新文章自动标记为已读——仍可搜索、不删除，只是不再出现在未读流中。
+- 按已读状态筛选、本地文章搜索。
+- 支持滑动操作（标记已读 / 星标 / 分享 / 打开菜单等）自定义。
 
-- Fever API (TT-RSS Fever plugin, Miniflux, etc.)
-- Google Reader API (Bazqux Reader, FreshRSS, The Old Reader, etc.)
-- Inoreader
-- Feedbin (official or self-hosted)
+### 订阅迁移
 
-Other key features include:
+- **OPML 导入 / 导出**：可从其他 RSS 阅读器导出订阅列表后一键迁移，也可导出为备份。
 
-- Dark mode for UI and reading.
-- Configure sources to load full content or webpage by default.
-- A dedicated subscriptions tab organized by latest updates with article titles.
-- Search for local articles or filter by read status.
-- Organize subscriptions with groups.
-- Support for two-pane view and multitasking on iPad and Android tablets.
+### 其他
 
-The following features from the desktop app are **NOT** present:
+- 支持 10 种语言界面。
+- iPad 与 Android 平板的双栏视图与多任务。
 
-- Local RSS support and source / group management.
-- Importing or exporting OPML files, full application data backup & restoration.
-- Regular expression rules that mark articles as they arrive.
-- Fetch articles in the background and send push notifications.
-- Keyboard shortcuts.
+## 与原版的差异
 
-## Development
+本分支在原版基础上新增或调整了以下部分：
 
-### Contribute
+- 新增：本地 RSS 订阅（无需第三方服务）。
+- 新增：关键词过滤（正则）。
+- 新增：OPML 导入 / 导出。
+- 新增：单源刷新间隔设置。
+- 新增：系统全局字重跟随（多厂商 ROM）。
+- 调整：全文提取由 Mercury Parser 改为 Mozilla Readability。
+- 调整：精简构建（仅 arm64、混淆）以减小体积。
 
-Help make Fluent Reader better by reporting bugs or opening feature requests through [GitHub issues](https://github.com/yang991178/fluent-reader-lite/issues). 
+原版的 Fever、Google Reader、Inoreader、Feedbin 等第三方服务同步功能仍然保留。
 
-You can also help internationalize the app by providing [translations into additional languages](https://github.com/yang991178/fluent-reader-lite/tree/master/lib/l10n). 
-You can read more about ARB files [here](https://localizely.com/flutter-arb) or [here](https://github.com/google/app-resource-bundle/wiki/ApplicationResourceBundleSpecification). 
+## 开发与构建
 
-If you enjoy using this app, consider supporting its development by donating through [Paypal](https://www.paypal.me/yang991178) or [Alipay](https://hyliu.me/fluent-reader/imgs/alipay.jpg).
-
-### Build from source
-
-Use Flutter 3.47 or later (Dart 3.13 or later). The app targets Android 7.0+
-(API 24) and iOS 15.0+.
+需要 Flutter 3.47 或更高版本（Dart 3.13+）。App 目标平台为 Android 7.0+（API 24）。
 
 ```sh
 flutter pub get
 dart run intl_utils:generate
 flutter analyze --no-fatal-infos
+
+# 本地调试
 flutter build apk
-flutter build ios
+
+# 发布版（仅 arm64、混淆）
+flutter build apk --release \
+  --target-platform android-arm64 \
+  --obfuscate --split-debug-info=<符号表输出目录> \
+  --split-per-abi
 ```
 
-Localization files in `lib/generated/` are generated from `lib/l10n/` and are
-not checked in. Generate them before analyzing, testing, or building a fresh
-checkout. Native builds require the corresponding Android or Xcode toolchain;
-see the [Flutter documentation](https://docs.flutter.dev/).
+本地化文件由 `lib/l10n/` 生成到 `lib/generated/`，后者不纳入版本控制，构建前需先执行 `intl_utils:generate`。
 
-### Developed with
+## 致谢与许可
 
-- [Flutter](https://github.com/flutter/flutter)
-- [Mercury Parser](https://github.com/jocmp/mercury-parser)
+- 本项目是 [Fluent Reader Lite](https://github.com/yang991178/fluent-reader-lite) 的衍生版本，感谢原作者 Haoyuan Liu 的出色工作。
+- 全文提取使用 [Mozilla Readability](https://github.com/mozilla/readability)。
+- 系统字重读取使用 [android_system_font_weight](https://pub.dev/packages/android_system_font_weight)。
+- 界面基于 [Flutter](https://flutter.dev/) 构建。
 
-### License
-
-BSD
+本项目遵循原项目的 **BSD 3-Clause** 许可，完整条款见 [LICENSE](LICENSE)。
