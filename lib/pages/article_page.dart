@@ -356,6 +356,13 @@ class ArticlePageState extends State<ArticlePage> {
     });
   }
 
+  /// True when the WebView shows a raw publisher page instead of one of our
+  /// reader layouts. Those pages cannot be told about our floating bars, so the
+  /// WebView reserves their height.
+  bool get _rawWebPage =>
+      _target == SourceOpenTarget.Webpage ||
+      _target == SourceOpenTarget.External;
+
   void _loadOpenTarget(RSSItem item, RSSSource? source) {
     requestId += 1;
     loaded = _ArticleLoadState.Loading;
@@ -438,6 +445,18 @@ class ArticlePageState extends State<ArticlePage> {
                       // full teardown on every article switch.
                       viewKey: const ValueKey("article-webview"),
                       controller: _controller!,
+                      // Reader layouts (local / full content) push their own
+                      // body down from JS so content can still scroll under the
+                      // glass. A raw publisher page has no idea our bars exist,
+                      // so reserve their height for that mode or its first lines
+                      // sit underneath the navigation bar. `External` shares the
+                      // same in-app WebView path, so it needs this too.
+                      topInset: _rawWebPage
+                          ? insets.top + kMinInteractiveDimensionCupertino
+                          : 0,
+                      bottomInset: _rawWebPage
+                          ? insets.bottom + kMinInteractiveDimensionCupertino
+                          : 0,
                     )
                   else
                     const SizedBox.shrink(),

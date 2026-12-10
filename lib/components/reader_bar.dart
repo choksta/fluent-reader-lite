@@ -175,86 +175,85 @@ class ReaderListScrollbar extends StatelessWidget {
             padding: contentMediaQuery.padding.copyWith(top: topInset),
           )
         : contentMediaQuery;
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottom),
-      child: MediaQuery(
-        data: scrollbarMediaQuery,
-        child: CupertinoScrollbar(
-          child: MediaQuery(
-            data: contentMediaQuery,
-            child: Builder(
-              builder: (scrollbarContext) =>
-                  NotificationListener<ScrollMetricsNotification>(
+    // The list must paint all the way to the physical bottom edge so content
+    // really does pass under the capsule and the gesture bar. Shrinking the
+    // viewport by `bottom` and trying to win it back with OverflowBox left a
+    // clipped dead strip at the bottom — content was cut mid-line instead of
+    // showing through. Keep the reserve only as trailing scroll padding, which
+    // is what actually keeps the last row clear of the capsule.
+    return MediaQuery(
+      data: scrollbarMediaQuery,
+      child: CupertinoScrollbar(
+        child: MediaQuery(
+          data: contentMediaQuery,
+          child: Builder(
+            builder: (scrollbarContext) =>
+                NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (notification) {
+                    if (bottom == 0 || notification.depth != 0) return false;
+                    ScrollMetricsNotification(
+                      metrics: _metrics(notification.metrics, bottom),
+                      context: notification.context,
+                    ).dispatch(scrollbarContext);
+                    return true;
+                  },
+                  child: NotificationListener<ScrollNotification>(
                     onNotification: (notification) {
                       if (bottom == 0 || notification.depth != 0) return false;
-                      ScrollMetricsNotification(
-                        metrics: _metrics(notification.metrics, bottom),
-                        context: notification.context,
-                      ).dispatch(scrollbarContext);
+                      final metrics = _metrics(notification.metrics, bottom);
+                      final origin = notification.context ?? scrollbarContext;
+                      final ScrollNotification adjusted;
+                      if (notification is ScrollStartNotification) {
+                        adjusted = ScrollStartNotification(
+                          metrics: metrics,
+                          context: origin,
+                          dragDetails: notification.dragDetails,
+                        );
+                      } else if (notification is ScrollUpdateNotification) {
+                        adjusted = ScrollUpdateNotification(
+                          metrics: metrics,
+                          context: origin,
+                          dragDetails: notification.dragDetails,
+                          scrollDelta: notification.scrollDelta,
+                        );
+                      } else if (notification is OverscrollNotification) {
+                        adjusted = OverscrollNotification(
+                          metrics: metrics,
+                          context: origin,
+                          dragDetails: notification.dragDetails,
+                          overscroll: notification.overscroll,
+                          velocity: notification.velocity,
+                        );
+                      } else if (notification is ScrollEndNotification) {
+                        adjusted = ScrollEndNotification(
+                          metrics: metrics,
+                          context: origin,
+                          dragDetails: notification.dragDetails,
+                        );
+                      } else if (notification is UserScrollNotification) {
+                        adjusted = UserScrollNotification(
+                          metrics: metrics,
+                          context: origin,
+                          direction: notification.direction,
+                        );
+                      } else {
+                        return false;
+                      }
+                      adjusted.dispatch(scrollbarContext);
                       return true;
                     },
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (notification) {
-                        if (bottom == 0 || notification.depth != 0)
-                          return false;
-                        final metrics = _metrics(notification.metrics, bottom);
-                        final origin = notification.context ?? scrollbarContext;
-                        final ScrollNotification adjusted;
-                        if (notification is ScrollStartNotification) {
-                          adjusted = ScrollStartNotification(
-                            metrics: metrics,
-                            context: origin,
-                            dragDetails: notification.dragDetails,
-                          );
-                        } else if (notification is ScrollUpdateNotification) {
-                          adjusted = ScrollUpdateNotification(
-                            metrics: metrics,
-                            context: origin,
-                            dragDetails: notification.dragDetails,
-                            scrollDelta: notification.scrollDelta,
-                          );
-                        } else if (notification is OverscrollNotification) {
-                          adjusted = OverscrollNotification(
-                            metrics: metrics,
-                            context: origin,
-                            dragDetails: notification.dragDetails,
-                            overscroll: notification.overscroll,
-                            velocity: notification.velocity,
-                          );
-                        } else if (notification is ScrollEndNotification) {
-                          adjusted = ScrollEndNotification(
-                            metrics: metrics,
-                            context: origin,
-                            dragDetails: notification.dragDetails,
-                          );
-                        } else if (notification is UserScrollNotification) {
-                          adjusted = UserScrollNotification(
-                            metrics: metrics,
-                            context: origin,
-                            direction: notification.direction,
-                          );
-                        } else {
-                          return false;
-                        }
-                        adjusted.dispatch(scrollbarContext);
-                        return true;
-                      },
-                      child: ReaderBarUnderlap(
-                        insets: EdgeInsets.only(bottom: bottom),
-                        child: CustomScrollView(
-                          controller: controller,
-                          slivers: [
-                            ...slivers,
-                            if (bottom > 0)
-                              SliverToBoxAdapter(
-                                child: SizedBox(height: bottom),
-                              ),
-                          ],
-                        ),
-                      ),
+                    child: CustomScrollView(
+                      controller: controller,
+                      slivers: [
+                        ...slivers,
+                        if (bottom > 0)
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: bottom),
+                          ),
+                      ],
                     ),
                   ),
-            ),
+                ),
           ),
         ),
       ),

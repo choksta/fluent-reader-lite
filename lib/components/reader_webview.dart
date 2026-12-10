@@ -11,10 +11,21 @@ class ReaderWebView extends StatefulWidget {
     super.key,
     required this.controller,
     required this.viewKey,
+    this.topInset = 0,
+    this.bottomInset = 0,
   });
 
   final WebViewController controller;
   final Key viewKey;
+
+  /// Space to reserve above the page. Reader layouts push their own body down
+  /// from JS, but a raw publisher page cannot know about our floating bars, so
+  /// its content would start underneath them. A non-zero value switches this
+  /// view from the underlap layout to an inset layout.
+  final double topInset;
+
+  /// Counterpart of [topInset] for the floating toolbar at the bottom.
+  final double bottomInset;
 
   @override
   State<ReaderWebView> createState() => _ReaderWebViewState();
@@ -27,6 +38,8 @@ class _ReaderWebViewState extends State<ReaderWebView> {
   EdgeInsets? _lastInsets;
   bool _canUnderlap = true;
 
+  bool get _reserveSpace => widget.topInset > 0 || widget.bottomInset > 0;
+
   @override
   void didUpdateWidget(ReaderWebView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -38,15 +51,17 @@ class _ReaderWebViewState extends State<ReaderWebView> {
     final platform = widget.controller.platform;
     final padding = MediaQuery.paddingOf(context);
     final insets = EdgeInsets.only(top: padding.top, bottom: padding.bottom);
-    if (_canUnderlap &&
+    if (!_reserveSpace &&
+        _canUnderlap &&
         platform is WebKitWebViewController &&
         _lastInsets != insets) {
       _lastInsets = insets;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted ||
             widget.controller.platform != platform ||
-            _lastInsets != insets)
+            _lastInsets != insets) {
           return;
+        }
         final supported = await _channel.invokeMethod<bool>('setInsets', {
           'id': platform.webViewIdentifier,
           'top': insets.top,
@@ -57,8 +72,17 @@ class _ReaderWebViewState extends State<ReaderWebView> {
         }
       });
     }
+    final EdgeInsets contentPadding;
+    if (_reserveSpace) {
+      contentPadding = EdgeInsets.only(
+        top: widget.topInset,
+        bottom: widget.bottomInset,
+      );
+    } else {
+      contentPadding = _canUnderlap ? EdgeInsets.zero : insets;
+    }
     return Padding(
-      padding: _canUnderlap ? EdgeInsets.zero : insets,
+      padding: contentPadding,
       child: WebViewWidget(key: widget.viewKey, controller: widget.controller),
     );
   }

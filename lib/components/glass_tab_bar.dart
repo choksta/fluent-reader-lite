@@ -6,7 +6,9 @@ import 'package:kyant_glass/kyant_glass.dart';
 /// Height the floating capsule occupies from the bottom edge, including its
 /// margin. Lists add this as bottom padding (plus the safe-area inset) so their
 /// last row can scroll clear of the capsule instead of hiding behind it.
-const double kGlassCapsuleBottomInset = 76;
+/// Must stay equal to `_height + _bottomMargin` below, so the empty strip under
+/// the capsule is no taller than the capsule itself.
+const double kGlassCapsuleBottomInset = 70;
 
 /// A floating liquid-glass capsule tab bar.
 ///
@@ -35,7 +37,7 @@ class GlassCapsuleTabBar extends StatelessWidget {
 
   static const double _height = 64;
   static const double _sideMargin = 24;
-  static const double _bottomMargin = 12;
+  static const double _bottomMargin = 6;
 
   /// iOS 26/27 floating tab bars hug their content instead of spanning the
   /// screen, so the strip beside them keeps showing the list.
@@ -52,12 +54,12 @@ class GlassCapsuleTabBar extends StatelessWidget {
     // dissolves into the page. Real glass still reads there because of its rim
     // and its drop shadow, so the tint goes slightly denser than iOS uses on a
     // photo backdrop and the edge treatment below does the rest.
-    // iOS glass keeps the tint faint and does the separation work with blur,
-    // rim light and shadow. A denser tint turns the capsule into opaque
-    // plastic, which is exactly the look we are trying to avoid.
+    // A white page with black text always blurs to mid-grey; the tint has to
+    // lift that back toward white or the capsule reads as dirty. Too much tint
+    // and it turns opaque, so this sits just past the midpoint.
     final tint = dark
-        ? const Color(0x1FFFFFFF)
-        : const Color(0x7DFFFFFF);
+        ? const Color(0x1AFFFFFF)
+        : const Color(0x52FFFFFF);
     final radius = BorderRadius.circular(_height / 2);
     return SafeArea(
       top: false,
@@ -124,7 +126,7 @@ class GlassCapsuleTabBar extends StatelessWidget {
                     // A 10px lens band on a 64px capsule reads as no refraction
                     // at all. Widening the band and pushing the amount makes the
                     // rim actually bend what scrolls behind it.
-                    blur: 2,
+                    blur: 2.5,
                     lensHeight: 17,
                     lensAmount: 56,
                     indicatorHeight: 16,
