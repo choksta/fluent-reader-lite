@@ -48,20 +48,25 @@ class SourcesModel with ChangeNotifier {
       cloned.unreadCount = 0;
     }
     for (var row in rows) {
-      _sources[row["source"]]!.unreadCount = row["COUNT(iid)"] as int;
+      // A deleted source may still have orphaned items for one refresh cycle;
+      // skip them instead of crashing on a null lookup.
+      _sources[row["source"]]?.unreadCount = row["COUNT(iid)"] as int;
     }
     notifyListeners();
   }
 
   void updateUnreadCount(String? sid, int diff) {
-    _sources[sid]!.unreadCount += diff;
+    final source = _sources[sid];
+    if (source == null) return;
+    source.unreadCount += diff;
     notifyListeners();
   }
 
   Future<void> updateWithFetchedItems(Iterable<RSSItem> items) async {
     Set<String?> changed = Set();
     for (var item in items) {
-      var source = _sources[item.source]!;
+      var source = _sources[item.source];
+      if (source == null) continue;
       if (!item.hasRead) source.unreadCount += 1;
       if (item.date.compareTo(source.latest) > 0 ||
           source.lastTitle.length == 0) {

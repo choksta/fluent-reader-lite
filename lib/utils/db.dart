@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 abstract class DatabaseHelper {
   static final _dbName = "frlite.db";
-  static final _dbVersion = 4;
+  static final _dbVersion = 5;
 
   static Database? _database;
 
@@ -31,7 +31,7 @@ abstract class DatabaseHelper {
         openTarget INTEGER NOT NULL,
         hidden INTEGER NOT NULL DEFAULT 0,
         latest INTEGER NOT NULL,
-        lastTitle INTEGER NOT NULL,
+        lastTitle TEXT NOT NULL,
         lastFetched INTEGER NOT NULL DEFAULT 0,
         etag TEXT,
         lastModified TEXT,
@@ -77,6 +77,38 @@ abstract class DatabaseHelper {
       await db.execute(
         "ALTER TABLE sources ADD COLUMN refreshMinutes INTEGER NOT NULL DEFAULT 15;",
       );
+    }
+    if (oldVersion < 5) {
+      // lastTitle was declared INTEGER but always stores a title string. A
+      // purely numeric title (e.g. "2024") was stored as an integer and then
+      // crashed RSSSource.fromMap when assigned to a String. Rebuild the table
+      // with the correct type, casting existing values to TEXT.
+      await db.execute('''
+        CREATE TABLE sources_new (
+          sid TEXT PRIMARY KEY,
+          url TEXT NOT NULL,
+          iconUrl TEXT,
+          name TEXT NOT NULL,
+          openTarget INTEGER NOT NULL,
+          hidden INTEGER NOT NULL DEFAULT 0,
+          latest INTEGER NOT NULL,
+          lastTitle TEXT NOT NULL,
+          lastFetched INTEGER NOT NULL DEFAULT 0,
+          etag TEXT,
+          lastModified TEXT,
+          refreshMinutes INTEGER NOT NULL DEFAULT 15
+        );
+      ''');
+      await db.execute('''
+        INSERT INTO sources_new
+          (sid, url, iconUrl, name, openTarget, hidden, latest, lastTitle,
+           lastFetched, etag, lastModified, refreshMinutes)
+        SELECT sid, url, iconUrl, name, openTarget, hidden, latest,
+           CAST(lastTitle AS TEXT), lastFetched, etag, lastModified, refreshMinutes
+        FROM sources;
+      ''');
+      await db.execute("DROP TABLE sources;");
+      await db.execute("ALTER TABLE sources_new RENAME TO sources;");
     }
   }
 }

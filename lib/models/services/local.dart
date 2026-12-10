@@ -103,8 +103,10 @@ class LocalServiceHandler extends ServiceHandler {
       for (final list in lists) result.addAll(list);
     }
 
+    // Each source is already capped at [limit] by _parseFeed; do NOT truncate
+    // the merged list globally, or articles from older sources are silently
+    // dropped when many sources are subscribed.
     result.sort((a, b) => b.date.compareTo(a.date));
-    if (result.length > limit) return result.sublist(0, limit);
     return result;
   }
 

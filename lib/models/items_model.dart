@@ -18,13 +18,11 @@ class ItemsModel with ChangeNotifier {
   Future<void> applyKeywordFilter() async {
     final batch = Global.db!.batch();
     var changed = 0;
-    final affectedSources = <String?>{};
     for (final item in _items.values) {
       if (!item.hasRead && KeywordFilter.matches(item)) {
         item.hasRead = true;
         batch.update("items", {"hasRead": 1},
             where: "iid = ?", whereArgs: [item.id]);
-        affectedSources.add(item.source);
         changed++;
       }
     }
@@ -123,7 +121,10 @@ class ItemsModel with ChangeNotifier {
   }
 
   Future<void> syncItems() async {
-    final tuple = (await Global.service!.syncItems())!;
+    // Some services (e.g. Feedbin before its first sync) can return null; treat
+    // that as "no remote state to apply" rather than crashing the whole sync.
+    final tuple = await Global.service!.syncItems();
+    if (tuple == null) return;
     final unreadIds = tuple.item1;
     final starredIds = tuple.item2;
     final rows = await Global.db!.query(

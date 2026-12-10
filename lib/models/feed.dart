@@ -55,8 +55,17 @@ class RSSFeed {
       where.add("starred = 1");
     }
     if (search != "") {
-      where.add("(UPPER(title) LIKE ? OR UPPER(snippet) LIKE ?)");
-      var keyword = "%$search%".toUpperCase();
+      where.add(
+        "(UPPER(title) LIKE ? ESCAPE '\\' OR UPPER(snippet) LIKE ? ESCAPE '\\')",
+      );
+      // Escape LIKE wildcards so a literal % or _ in the query matches itself
+      // instead of acting as a wildcard.
+      var escaped = search
+          .toUpperCase()
+          .replaceAll("\\", "\\\\")
+          .replaceAll("%", "\\%")
+          .replaceAll("_", "\\_");
+      var keyword = "%$escaped%";
       whereArgs.add(keyword);
       whereArgs.add(keyword);
     }

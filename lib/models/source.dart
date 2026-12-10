@@ -82,7 +82,9 @@ class RSSSource {
       map["hidden"] == 1,
       0, // Default unreadCount
       DateTime.fromMillisecondsSinceEpoch(map["latest"]),
-      map["lastTitle"],
+      // Older schemas declared lastTitle INTEGER; guard against a numeric value
+      // arriving here and crashing the String field.
+      map["lastTitle"]?.toString() ?? "",
       map["lastFetched"] ?? 0,
       map["etag"],
       map["lastModified"],
