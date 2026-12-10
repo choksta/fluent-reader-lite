@@ -36,7 +36,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
         ],
       ),
     ));
-    if (url == null) return;
+    if (!mounted || url == null) return;
     setState(() {
       _url = url;
       _title = null;
@@ -78,7 +78,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
         initialValue: _title ?? "",
       ),
     ));
-    if (name == null) return;
+    if (!mounted || name == null) return;
     setState(() { _title = name; });
   }
 

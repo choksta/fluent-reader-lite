@@ -75,7 +75,7 @@ class _InoreaderPageState extends State<InoreaderPage> {
         initialValue: _username,
       ),
     ));
-    if (username == null) return;
+    if (!mounted || username == null) return;
     setState(() { _username = username; });
   }
 
@@ -87,7 +87,7 @@ class _InoreaderPageState extends State<InoreaderPage> {
         inputType: TextInputType.visiblePassword,
       ),
     ));
-    if (password == null) return;
+    if (!mounted || password == null) return;
     setState(() { _password = password; });
   }
 
@@ -100,7 +100,7 @@ class _InoreaderPageState extends State<InoreaderPage> {
         inputType: TextInputType.number,
       ),
     ));
-    if (apiId == null) return;
+    if (!mounted || apiId == null) return;
     setState(() { _apiId = apiId; });
   }
 
@@ -112,7 +112,7 @@ class _InoreaderPageState extends State<InoreaderPage> {
         initialValue: _apiKey,
       ),
     ));
-    if (apiKey == null) return;
+    if (!mounted || apiKey == null) return;
     setState(() { _apiKey = apiKey; });
   }
 

@@ -22,7 +22,7 @@ Color readerBarColor(BuildContext context, [Color? background]) {
   // A light tint keeps text legible over busy content while still letting the
   // liquid-glass refraction show what scrolls underneath.
   return color.withValues(
-    alpha: readerReduceTransparency(context) ? 1 : 0.62,
+    alpha: readerReduceTransparency(context) ? 1 : 0.56,
   );
 }
 
@@ -94,13 +94,15 @@ class ReaderBarBackground extends StatelessWidget {
           ? KyantGlass(
               // A navigation bar spans the full width, so square corners and a
               // gentle refraction keep the edge from bowing content awkwardly.
+              // Keep the highlight low: a wide bar turns into a white wash if the
+              // rim light is strong across the whole span.
               radius: 0,
-              blur: 5,
-              refractionHeight: 14,
-              refractionAmount: 6,
-              dispersion: .2,
+              blur: 8,
+              refractionHeight: 16,
+              refractionAmount: 9,
+              dispersion: .3,
               tint: background,
-              highlight: .6,
+              highlight: .3,
               innerShadow: const KyantShadow.inner(
                 radius: 1,
                 offset: Offset(0, -0.5),

@@ -59,19 +59,21 @@ class SyncModel with ChangeNotifier {
       await Global.itemsModel!.syncItems();
       await Global.itemsModel!.fetchItems();
       lastSyncSuccess = true;
-    } catch(exp) {
+    } catch (exp) {
       lastSyncSuccess = false;
       Store.setErrorLog(exp.toString());
-      print(exp);
+      debugPrint('sync failed: $exp');
     } finally {
-      // Consume the one-shot force flag on both success and failure so a
-      // failed manual refresh cannot leave all future auto-syncs unthrottled.
+      // Everything that must happen regardless of outcome lives here. Leaving
+      // `syncing` reset outside the finally meant a throw inside the catch
+      // (error logging itself) latched syncing=true and blocked every future
+      // refresh until the app restarted.
       if (Global.service is LocalServiceHandler) {
         (Global.service as LocalServiceHandler).forceFetch = false;
       }
+      lastSynced = DateTime.now();
+      syncing = false;
+      notifyListeners();
     }
-    lastSynced = DateTime.now();
-    syncing = false;
-    notifyListeners();
   }
 }

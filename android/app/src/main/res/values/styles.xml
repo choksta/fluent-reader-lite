@@ -1,20 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Theme applied to the Android Window while the process is starting -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <!-- Show a splash screen on the activity. Automatically removed when
              Flutter draws its first frame -->
         <item name="android:windowBackground">@drawable/launch_background</item>
+        <!-- Match the runtime edge-to-edge state so the splash screen does not
+             flash opaque system bars for a frame before Flutter takes over. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
     </style>
     <!-- Theme applied to the Android Window as soon as the process has started.
-         This theme determines the color of the Android Window while your
+         This theme determines the color of the Android Window while the
          Flutter UI initializes, as well as behind your Flutter UI while its
          running.
-         
+
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="Theme.MaterialComponents.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
         <item name="android:webViewStyle">@style/ArticleWebView</item>
+        <!-- Edge-to-edge. Android 15+ ignores Window.setNavigationBarColor, so
+             the theme value is what the compositor actually reads. Leaving it at
+             the Material default (opaque) is why the gesture bar kept painting a
+             filled pill instead of showing content behind it. -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <!-- Kill the contrast scrim Android 10+ adds over the gesture bar. -->
+        <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">always</item>
     </style>
     <style name="ArticleWebView" parent="@android:style/Widget.WebView">
         <!-- The reader theme can differ from Android's theme. Keep the native

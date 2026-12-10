@@ -543,20 +543,26 @@ class _ItemListPageState extends State<ItemListPage> {
                 return Selector2<
                   ItemsModel,
                   SourcesModel,
-                  Tuple2<RSSItem, RSSSource?>
+                  Tuple2<RSSItem, RSSSource?>?
                 >(
                   selector: (context, itemsModel, sourcesModel) {
-                    var item = itemsModel.getItem(feed.iids[index])!;
-                    var source = sourcesModel.getSource(item.source);
-                    return Tuple2(item, source);
+                    // A stale iid (its row removed by a source delete or a
+                    // retention sweep) must not dereference null here: that
+                    // crashed the whole list.
+                    final item = itemsModel.getItem(feed.iids[index]);
+                    if (item == null) return null;
+                    return Tuple2(item, sourcesModel.getSource(item.source));
                   },
-                  builder: (context, tuple, child) => ArticleItem(
-                    tuple.item1,
-                    tuple.item2,
-                    _openActionSheet,
-                    selected: selected,
-                    hideSeparator: selected || nextSelected,
-                  ),
+                  builder: (context, tuple, child) {
+                    if (tuple == null) return const SizedBox.shrink();
+                    return ArticleItem(
+                      tuple.item1,
+                      tuple.item2,
+                      _openActionSheet,
+                      selected: selected,
+                      hideSeparator: selected || nextSelected,
+                    );
+                  },
                 );
               }, childCount: feed.iids.length),
             );

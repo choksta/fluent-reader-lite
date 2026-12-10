@@ -1,14 +1,26 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:kyant_glass/kyant_glass.dart';
 
 /// Height the floating capsule occupies from the bottom edge, including its
-/// margin and safe area. Lists add this as bottom padding so their last row can
-/// scroll clear of the capsule instead of hiding behind it.
-const double kGlassCapsuleBottomInset = 84;
+/// margin. Lists add this as bottom padding (plus the safe-area inset) so their
+/// last row can scroll clear of the capsule instead of hiding behind it.
+const double kGlassCapsuleBottomInset = 76;
 
-/// A floating liquid-glass capsule tab bar. Unlike a full-width bar it leaves
-/// the area beside it transparent, so content shows through and reads as one
-/// continuous surface — the iOS 26/27 floating tab bar.
+/// A floating liquid-glass capsule tab bar.
+///
+/// The surface itself delegates to the library's [LiquidBottomTabs] rather than
+/// a hand-rolled [KyantGlass] slab. That distinction is the whole effect: the
+/// stock widget runs two backdrop domains — the page behind the capsule, and the
+/// capsule plus its glyphs behind the *moving* selection lens — animated with
+/// spring physics. A single static glass slab has no moving lens, so it only
+/// ever reads as frosted plastic.
+///
+/// [KyantGlass.backdrop] stays null on purpose. On native that selects the
+/// `composed` pipeline, which samples the already-painted scene through
+/// `ImageFilter.shader` in the same frame — real refraction with no snapshot
+/// lag and no GPU readback.
 class GlassCapsuleTabBar extends StatelessWidget {
   const GlassCapsuleTabBar({
     super.key,
@@ -21,45 +33,107 @@ class GlassCapsuleTabBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final List<GlassCapsuleTab> items;
 
+  static const double _height = 64;
+  static const double _sideMargin = 24;
+  static const double _bottomMargin = 12;
+
+  /// iOS 26/27 floating tab bars hug their content instead of spanning the
+  /// screen, so the strip beside them keeps showing the list.
+  static const double _maxWidth = 300;
+
   @override
   Widget build(BuildContext context) {
     final dark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
+    final accent = CupertinoColors.activeBlue.resolveFrom(context);
+    final foreground = dark
+        ? CupertinoColors.white.withValues(alpha: .58)
+        : CupertinoColors.black.withValues(alpha: .52);
+    // On a white list a faint white tint is optically invisible — the capsule
+    // dissolves into the page. Real glass still reads there because of its rim
+    // and its drop shadow, so the tint goes slightly denser than iOS uses on a
+    // photo backdrop and the edge treatment below does the rest.
+    // iOS glass keeps the tint faint and does the separation work with blur,
+    // rim light and shadow. A denser tint turns the capsule into opaque
+    // plastic, which is exactly the look we are trying to avoid.
     final tint = dark
-        ? const Color(0x4D1C1C1E)
-        : const Color(0x66FFFFFF);
+        ? const Color(0x1FFFFFFF)
+        : const Color(0x7DFFFFFF);
+    final radius = BorderRadius.circular(_height / 2);
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
-        child: KyantGlass(
-          radius: 30,
-          // Lighter blur keeps the content behind readable; a taller, stronger
-          // refraction band makes the lens edge visible on a 60px capsule.
-          blur: 3,
-          refractionHeight: 24,
-          refractionAmount: 18,
-          dispersion: .5,
-          depth: true,
-          tint: tint,
-          highlight: .75,
-          shadow: const KyantShadow(radius: 20, offset: Offset(0, 8)),
-          innerShadow: const KyantShadow.inner(),
-          child: SizedBox(
-            height: 60,
-            child: Row(
-              children: [
-                for (var i = 0; i < items.length; i++)
-                  Expanded(
-                    child: _CapsuleTabButton(
-                      item: items[i],
-                      selected: i == selectedIndex,
-                      dark: dark,
-                      onTap: () => onSelected(i),
+        padding: const EdgeInsets.fromLTRB(
+          _sideMargin,
+          0,
+          _sideMargin,
+          _bottomMargin,
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = math.min(constraints.maxWidth, _maxWidth);
+            return Center(
+              child: SizedBox(
+                width: width,
+                height: _height,
+                child: DecoratedBox(
+                  // The library fixes its own shadow at 5% black, which is not
+                  // enough to lift the capsule off a bright page. These layers
+                  // are the standard glass recipe: a wide soft ambient shadow,
+                  // a tight contact shadow that anchors the edge, and a 1px rim
+                  // that catches light along the top of the curve.
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: dark
+                          ? const Color(0x33FFFFFF)
+                          : const Color(0xCCFFFFFF),
+                      width: 1,
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: CupertinoColors.black.withValues(
+                          alpha: dark ? .52 : .20,
+                        ),
+                        blurRadius: 32,
+                        offset: const Offset(0, 12),
+                        spreadRadius: -6,
+                      ),
+                      BoxShadow(
+                        color: CupertinoColors.black.withValues(
+                          alpha: dark ? .30 : .08,
+                        ),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
                   ),
-              ],
-            ),
-          ),
+                  child: LiquidBottomTabs(
+                    tabs: [
+                      for (final item in items)
+                        KyantTab(label: item.label, icon: item.icon),
+                    ],
+                    selected: selectedIndex,
+                    onChanged: onSelected,
+                    width: width,
+                    height: _height,
+                    fontSize: 11,
+                    contentSpacing: 3,
+                    tint: tint,
+                    accent: accent,
+                    foreground: foreground,
+                    // A 10px lens band on a 64px capsule reads as no refraction
+                    // at all. Widening the band and pushing the amount makes the
+                    // rim actually bend what scrolls behind it.
+                    blur: 2,
+                    lensHeight: 17,
+                    lensAmount: 56,
+                    indicatorHeight: 16,
+                    indicatorAmount: 26,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -68,51 +142,6 @@ class GlassCapsuleTabBar extends StatelessWidget {
 
 class GlassCapsuleTab {
   const GlassCapsuleTab({required this.icon, required this.label});
-  final Widget icon;
+  final IconData icon;
   final String label;
-}
-
-class _CapsuleTabButton extends StatelessWidget {
-  const _CapsuleTabButton({
-    required this.item,
-    required this.selected,
-    required this.dark,
-    required this.onTap,
-  });
-
-  final GlassCapsuleTab item;
-  final bool selected;
-  final bool dark;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = dark ? CupertinoColors.white : CupertinoColors.black;
-    final muted = CupertinoColors.systemGrey.resolveFrom(context);
-    final color = selected ? accent : muted;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconTheme(
-            data: IconThemeData(color: color, size: 22),
-            child: item.icon,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            item.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

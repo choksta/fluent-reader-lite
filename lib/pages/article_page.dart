@@ -115,6 +115,9 @@ class ArticlePageState extends State<ArticlePage> {
   @override
   void dispose() {
     requestId += 1;
+    // Drop the (now shared) controller reference so its platform WebView can be
+    // collected once the widget subtree is gone.
+    _controller = null;
     ArticlePage._scheduleSelectionUpdate();
     super.dispose();
   }
@@ -182,7 +185,14 @@ class ArticlePageState extends State<ArticlePage> {
   }
 
   Future<WebViewController> getNewWebviewController() async {
-    final currId = requestId;
+    // Reuse the platform WebView across article switches. Building a fresh
+    // controller per article meant every swipe tore down and re-created a
+    // native WebView, which is the single biggest source of lag in the
+    // swipe-between-articles flow. The callbacks below deliberately read
+    // `requestId` (a field) instead of capturing a value, so one controller can
+    // serve every article.
+    final existing = _controller;
+    if (existing != null) return existing;
     final params = WebViewPlatform.instance is WebKitWebViewPlatform
         ? WebKitWebViewControllerCreationParams(
             allowsInlineMediaPlayback: true,
@@ -201,9 +211,9 @@ class ArticlePageState extends State<ArticlePage> {
               _target != SourceOpenTarget.FullContent)
             return;
           if (message.message == 'success') {
-            _setLoadState(currId, _ArticleLoadState.Success);
+            _setLoadState(requestId, _ArticleLoadState.Success);
           } else if (message.message == 'failure') {
-            _setLoadState(currId, _ArticleLoadState.Failure);
+            _setLoadState(requestId, _ArticleLoadState.Failure);
           } else {
             _onArticleMessage(message.message);
           }
@@ -212,20 +222,18 @@ class ArticlePageState extends State<ArticlePage> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
-            if (mounted && currId == requestId) _onPageReady();
+            if (mounted) _onPageReady();
           },
           onPageFinished: (_) {
-            if (mounted && currId == requestId) _onWebpageReady();
+            if (mounted) _onWebpageReady();
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true) {
-              _setLoadState(currId, _ArticleLoadState.Failure);
+              _setLoadState(requestId, _ArticleLoadState.Failure);
             }
           },
           onNavigationRequest: (request) {
-            if (!mounted || currId != requestId) {
-              return NavigationDecision.prevent;
-            }
+            if (!mounted) return NavigationDecision.prevent;
             return _onNavigate(request);
           },
         ),
@@ -425,7 +433,10 @@ class ArticlePageState extends State<ArticlePage> {
                   ),
                   if (_controller != null)
                     ReaderWebView(
-                      viewKey: Key("a-$iid-${_target!.index}-$requestId"),
+                      // A stable key keeps the platform view attached to the
+                      // reused controller. Keying by requestId used to force a
+                      // full teardown on every article switch.
+                      viewKey: const ValueKey("article-webview"),
                       controller: _controller!,
                     )
                   else

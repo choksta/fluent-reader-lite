@@ -58,7 +58,7 @@ class _FeverPageState extends State<FeverPage> {
         inputType: TextInputType.url,
       ),
     ));
-    if (endpoint == null) return;
+    if (!mounted || endpoint == null) return;
     setState(() { _endpoint = endpoint; });
   }
 
@@ -70,7 +70,7 @@ class _FeverPageState extends State<FeverPage> {
         initialValue: _username,
       ),
     ));
-    if (username == null) return;
+    if (!mounted || username == null) return;
     setState(() {
       _username = username;
       _apiKey = null;
@@ -85,7 +85,7 @@ class _FeverPageState extends State<FeverPage> {
         inputType: TextInputType.visiblePassword,
       ),
     ));
-    if (password == null) return;
+    if (!mounted || password == null) return;
     setState(() {
       _password = password;
       _apiKey = null;

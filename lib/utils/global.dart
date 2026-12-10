@@ -72,9 +72,17 @@ abstract class Global {
             .millisecondsSinceEpoch,
       ],
     );
-    server = Jaguar(address: "127.0.0.1", port: 9000);
-    server!.addRoute(serveFlutterAssets());
-    await server!.serve();
+    // The local asset server only backs article rendering. If its port is still
+    // held by a previous instance, serve() throws — and letting that propagate
+    // would skip every step below, leaving the UI on a spinner forever.
+    try {
+      server = Jaguar(address: "127.0.0.1", port: 9000);
+      server!.addRoute(serveFlutterAssets());
+      await server!.serve();
+    } catch (exp) {
+      server = null;
+      Store.setErrorLog("article server: $exp");
+    }
     await sourcesModel!.init();
     await feedsModel!.all.init();
     if (globalModel!.syncOnStart) await syncModel!.syncWithService();

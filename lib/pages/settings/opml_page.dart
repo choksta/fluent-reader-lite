@@ -40,7 +40,7 @@ class _OpmlPageState extends State<OpmlPage> {
     final content = await Navigator.of(context).push<String>(
       CupertinoPageRoute(builder: (context) => _OpmlPastePage()),
     );
-    if (content == null || content.trim().isEmpty) return;
+    if (!mounted || content == null || content.trim().isEmpty) return;
     setState(() { _busy = true; });
     try {
       final sources = Opml.parse(content);

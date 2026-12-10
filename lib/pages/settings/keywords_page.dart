@@ -5,6 +5,7 @@ import 'package:fluent_reader_lite/generated/l10n.dart';
 import 'package:fluent_reader_lite/pages/settings/text_editor_page.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
+import 'package:fluent_reader_lite/utils/keyword_filter.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
@@ -18,7 +19,12 @@ class KeywordsPage extends StatefulWidget {
 class _KeywordsPageState extends State<KeywordsPage> {
   List<String> _keywords = Store.getBlockKeywords();
 
-  void _save() => Store.setBlockKeywords(_keywords);
+  void _save() {
+    Store.setBlockKeywords(_keywords);
+    // The compiled-regex cache must drop its patterns or edits would only take
+    // effect after a restart.
+    KeywordFilter.invalidate();
+  }
 
   void _add() async {
     final text = await Navigator.of(context).push<String>(CupertinoPageRoute(

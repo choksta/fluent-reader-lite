@@ -6,16 +6,21 @@ import 'package:fluent_reader_lite/utils/store.dart';
 /// non-destructive approach FreshRSS uses for "mark as read" filters.
 abstract class KeywordFilter {
   static List<RegExp>? _cache;
-  static List<String>? _cacheSource;
+  static bool _dirty = true;
+
+  /// Call after the stored keyword list changes so the next match recompiles.
+  ///
+  /// The previous version re-read and re-decoded SharedPreferences on *every*
+  /// `matches()` call, which meant one JSON decode per fetched article — a
+  /// hundred decodes for a hundred-item fetch.
+  static void invalidate() => _dirty = true;
 
   /// Compile the stored patterns once and reuse until the list changes.
   static List<RegExp> get _patterns {
-    final keywords = Store.getBlockKeywords();
-    if (_cache != null && _cacheSource != null && _listEquals(_cacheSource!, keywords)) {
-      return _cache!;
-    }
-    _cacheSource = keywords;
-    _cache = keywords
+    final cached = _cache;
+    if (cached != null && !_dirty) return cached;
+    _dirty = false;
+    _cache = Store.getBlockKeywords()
         .map((k) => k.trim())
         .where((k) => k.isNotEmpty)
         .map((k) {
@@ -39,13 +44,5 @@ abstract class KeywordFilter {
       if (p.hasMatch(haystack)) return true;
     }
     return false;
-  }
-
-  static bool _listEquals(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
   }
 }

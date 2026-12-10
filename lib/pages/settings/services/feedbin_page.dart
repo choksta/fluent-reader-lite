@@ -62,7 +62,7 @@ class _FeedbinPageState extends State<FeedbinPage> {
         ],
       ),
     ));
-    if (endpoint == null) return;
+    if (!mounted || endpoint == null) return;
     setState(() { _endpoint = endpoint; });
   }
 
@@ -74,7 +74,7 @@ class _FeedbinPageState extends State<FeedbinPage> {
         initialValue: _username,
       ),
     ));
-    if (username == null) return;
+    if (!mounted || username == null) return;
     setState(() { _username = username; });
   }
 
@@ -86,7 +86,7 @@ class _FeedbinPageState extends State<FeedbinPage> {
         inputType: TextInputType.visiblePassword,
       ),
     ));
-    if (password == null) return;
+    if (!mounted || password == null) return;
     setState(() { _password = password; });
   }
 

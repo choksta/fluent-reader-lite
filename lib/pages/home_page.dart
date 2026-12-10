@@ -248,11 +248,11 @@ class _HomePageState extends State<HomePage>
               },
               items: [
                 GlassCapsuleTab(
-                  icon: const Icon(Icons.timeline),
+                  icon: Icons.timeline,
                   label: S.of(context).feed,
                 ),
                 GlassCapsuleTab(
-                  icon: const Icon(Icons.list),
+                  icon: Icons.list,
                   label: S.of(context).subscriptions,
                 ),
               ],

@@ -117,9 +117,13 @@ class RSSFeed {
     loading = true;
     try {
       var predicates = _getPredicates();
-      var offset = iids
-          .map((iid) => Global.itemsModel!.getItem(iid))
-          .fold(0, (dynamic c, i) => c + ((i == null || testItem(i)) ? 1 : 0));
+      // Count only rows the page query can actually return. An iid whose item
+      // is no longer cached used to be counted anyway, which pushed the offset
+      // one row too far and silently dropped the article in between.
+      var offset = iids.fold<int>(0, (count, iid) {
+        final item = Global.itemsModel!.getItem(iid);
+        return item != null && testItem(item) ? count + 1 : count;
+      });
       var items = (await Global.db!.query(
         "items",
         orderBy: "date DESC",

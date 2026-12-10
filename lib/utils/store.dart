@@ -170,6 +170,11 @@ class Store {
 
   static void setReadPosition(String iid, double fraction) {
     final positions = _readPositions();
+    // The reader reports every 400ms while scrolling. Re-encoding the whole
+    // table and writing it to disk for a 0.2% change is pure jank, so ignore
+    // sub-threshold nudges.
+    final previous = positions[iid];
+    if (previous != null && (previous - fraction).abs() < 0.01) return;
     if (fraction <= 0.01 || fraction >= 0.995) {
       // At the very start or end there is nothing useful to resume.
       positions.remove(iid);

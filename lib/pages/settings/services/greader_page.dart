@@ -63,7 +63,7 @@ class _GReaderPageState extends State<GReaderPage> {
         ],
       ),
     ));
-    if (endpoint == null) return;
+    if (!mounted || endpoint == null) return;
     setState(() { _endpoint = endpoint; });
   }
 
@@ -75,7 +75,7 @@ class _GReaderPageState extends State<GReaderPage> {
         initialValue: _username,
       ),
     ));
-    if (username == null) return;
+    if (!mounted || username == null) return;
     setState(() { _username = username; });
   }
 
@@ -87,7 +87,7 @@ class _GReaderPageState extends State<GReaderPage> {
         inputType: TextInputType.visiblePassword,
       ),
     ));
-    if (password == null) return;
+    if (!mounted || password == null) return;
     setState(() { _password = password; });
   }
 

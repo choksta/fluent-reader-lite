@@ -129,7 +129,10 @@ class SourcesModel with ChangeNotifier {
 
   Future<void> updateSources() async {
     final tuple = await Global.service!.getSources();
-    final sources = tuple.item1!;
+    // GReader-style services return null when the remote list is unavailable;
+    // treat that as "no update" instead of dereferencing null mid-sync.
+    final sources = tuple.item1;
+    if (sources == null) return;
     var curr = Set<String>.from(_sources.keys);
     List<RSSSource> newSources = [];
     for (var source in sources) {
