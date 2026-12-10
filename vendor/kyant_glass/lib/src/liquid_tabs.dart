@@ -160,10 +160,13 @@ class _LiquidBottomTabsState extends State<LiquidBottomTabs>
     _spring(_shift, 0, 300, 1);
   }
 
-  void _settle(int index, {bool notify = true}) {
+  void _settle(int index, {bool notify = true, bool press = true}) {
     final generation = ++_generation;
     _target = index.toDouble();
-    _pressed();
+    // Only a real tap gets the enlarge-and-release feedback. A selected-index
+    // change (tab switch) must just slide the indicator, otherwise every switch
+    // presses, slides, then releases — which reads as a visible stutter.
+    if (press) _pressed();
     if (notify && index != widget.selected) widget.onChanged(index);
     _spring(_value, _target, 1000, 1, velocity: _dragVelocity).then((_) {
       if (mounted && generation == _generation && _pointer == null) _release();
@@ -176,7 +179,7 @@ class _LiquidBottomTabsState extends State<LiquidBottomTabs>
     if (!_dragging &&
         oldWidget.selected != widget.selected &&
         _target != widget.selected) {
-      _settle(widget.selected, notify: false);
+      _settle(widget.selected, notify: false, press: false);
     }
   }
 
@@ -185,7 +188,7 @@ class _LiquidBottomTabsState extends State<LiquidBottomTabs>
     _lastDragTick = null;
     _pointer = null;
     _dragging = false;
-    _settle(widget.selected, notify: false);
+    _settle(widget.selected, notify: false, press: false);
   }
 
   @override

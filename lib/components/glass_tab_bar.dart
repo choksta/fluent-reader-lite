@@ -63,13 +63,14 @@ class GlassCapsuleTabBar extends StatelessWidget {
     final radius = BorderRadius.circular(_height / 2);
     // LiquidBottomTabs only reports a change when the index differs, so tapping
     // the already-selected tab never reaches onSelected — where the
-    // scroll-to-top hook lives. Handle the double tap here instead.
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onDoubleTapDown: (details) {
+    // scroll-to-top hook lives. Detect the double tap with a raw Listener:
+    // GestureDetector's double-tap recognizer joins the gesture arena and
+    // delays the inner tab's single tap, which is felt as a laggy switch.
+    return _BarDoubleTapListener(
+      onDoubleTap: (position) {
         final box = context.findRenderObject() as RenderBox?;
         if (box == null || !box.hasSize) return;
-        final local = box.globalToLocal(details.globalPosition);
+        final local = box.globalToLocal(position);
         final index = (local.dx / box.size.width * items.length).floor()
             .clamp(0, items.length - 1);
         onSelected(index);
@@ -156,6 +157,38 @@ class GlassCapsuleTabBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Raw double-tap detection that does not join the gesture arena, so it cannot
+/// hold up the tab bar's own single-tap recognizer.
+class _BarDoubleTapListener extends StatefulWidget {
+  const _BarDoubleTapListener({required this.onDoubleTap, required this.child});
+
+  final ValueChanged<Offset> onDoubleTap;
+  final Widget child;
+
+  @override
+  State<_BarDoubleTapListener> createState() => _BarDoubleTapListenerState();
+}
+
+class _BarDoubleTapListenerState extends State<_BarDoubleTapListener> {
+  DateTime? _last;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerUp: (e) {
+      final now = DateTime.now();
+      if (_last != null &&
+          now.difference(_last!) < const Duration(milliseconds: 300)) {
+        widget.onDoubleTap(e.localPosition);
+        _last = null;
+      } else {
+        _last = now;
+      }
+    },
+    child: widget.child,
+  );
 }
 
 class GlassCapsuleTab {

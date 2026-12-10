@@ -30,6 +30,9 @@ class HomePage extends StatefulWidget {
 
 class ScrollTopNotifier with ChangeNotifier {
   int index = 0;
+  /// True while a saved scroll position is being jumpTo-restored, so the bar
+  /// does not treat that one synthetic scroll as a user gesture.
+  bool restoring = false;
 
   void onTap(int newIndex) {
     var oldIndex = index;
@@ -209,10 +212,12 @@ class _HomePageState extends State<HomePage>
       children: [
         Positioned.fill(
           child: NotificationListener<ScrollUpdateNotification>(
-            // Mirror the scroll delta onto the bar instead of consuming it:
-            // the list must keep scrolling at full speed while the bar slides.
+            // Mirror each drag frame onto the bar so it tracks the finger.
+            // The gesture-arena fix (Listener instead of GestureDetector) is
+            // what removed the switch lag — this per-frame notify is cheap.
             onNotification: (n) {
-              if (_syncing ||
+              if (_scrollTopNotifier.restoring ||
+                  _syncing ||
                   (_syncEndedAt != null &&
                       DateTime.now().difference(_syncEndedAt!) <
                           const Duration(milliseconds: 500))) {
@@ -225,8 +230,7 @@ class _HomePageState extends State<HomePage>
               return false;
             },
             child: NotificationListener<ScrollEndNotification>(
-              // Settle to fully shown or fully hidden so the bar never rests
-              // half off-screen.
+              // Settle to fully shown/hidden once the gesture ends.
               onNotification: (_) {
                 _barHide.value = _barHide.value > 35 ? 70.0 : 0.0;
                 return false;
@@ -271,8 +275,8 @@ class _HomePageState extends State<HomePage>
             },
           ),
         ),
+        ),
       ),
-    ),
     Positioned(
       left: 0,
       right: 0,
