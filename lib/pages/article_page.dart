@@ -62,6 +62,9 @@ class ArticlePageState extends State<ArticlePage> {
   Brightness? _brightness;
   int requestId = 0;
   _ArticleLoadState loaded = _ArticleLoadState.Loading;
+  // Once the first article rendered, keep the WebView visible across switches.
+  // Flipping the stack back to the spinner made it blink on every switch.
+  bool _everLoaded = false;
   bool navigated = false;
   SourceOpenTarget? _target;
   String? iid;
@@ -255,7 +258,8 @@ class ArticlePageState extends State<ArticlePage> {
             // Raw pages get their padding from JS, like the reader layouts do.
             // Keeping the WebView full-screen means the bar area still shows
             // page content through the glass instead of a dead white band.
-            if (mounted && _rawWebPage && !_pagePaddingInjected) {
+            if (mounted && _rawWebPage) {
+              _pagePaddingInjected = false;
               _injectRawPagePadding();
             }
             if (mounted && _rawWebPage) _injectRawScrollHook();
@@ -278,17 +282,30 @@ class ArticlePageState extends State<ArticlePage> {
 
   void _injectRawScrollHook() {
     if (!mounted) return;
-    // Capture-phase listener on document catches scrolling of nested elements;
-    // the timer is a fallback for pages that scroll without firing events.
+    // Capture-phase listeners catch nested scroll; the timer also reads every
+    // iframe's scrollY as a fallback. Cross-origin frames throw on access and
+    // are skipped — only frames we can read can drive the bar.
     _controller?.runJavaScript(
       '(function(){if(window.__barScrollHooked)return;'
       'window.__barScrollHooked=true;var lastY=null;'
-      'function report(){var y=window.scrollY||document.documentElement.scrollTop||'
-      '(document.body?document.body.scrollTop:0)||0;'
+      'function pos(d){try{return Math.max('
+      'd.documentElement&&d.documentElement.scrollTop||0,'
+      'd.body&&d.body.scrollTop||0,'
+      'd.defaultView&&d.defaultView.scrollY||0)}catch(e){return 0}}'
+      'function report(){var y=pos(document);'
+      'var fs=document.getElementsByTagName("iframe");'
+      'for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
+      'if(d)y=Math.max(y,pos(d))}catch(e){}}'
       'if(lastY!==null&&y!==lastY)ArticleStatus.postMessage('
       '"scrollDelta:"+(y-lastY).toFixed(1));lastY=y;}'
+      'function hookFrames(){var fs=document.getElementsByTagName("iframe");'
+      'for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
+      'if(!d)continue;d.addEventListener("scroll",report,true);'
+      'if(d.defaultView)d.defaultView.addEventListener('
+      '"scroll",report,{passive:true,capture:true})}catch(e){}}}'
       'document.addEventListener("scroll",report,true);'
       'window.addEventListener("scroll",report,{passive:true,capture:true});'
+      'window.addEventListener("load",hookFrames,{passive:true});'
       'setInterval(report,100);})();',
     );
   }
@@ -300,10 +317,15 @@ class ArticlePageState extends State<ArticlePage> {
     final top = (p.top + kMinInteractiveDimensionCupertino).toInt();
     final bottom = (p.bottom + kMinInteractiveDimensionCupertino).toInt();
     _controller?.runJavaScript(
-      "document.documentElement.style.setProperty('padding-top','${top}px','important');"
-      "document.documentElement.style.setProperty('padding-bottom','${bottom}px','important');"
-      "document.body&&document.body.style.setProperty('padding-top','${top}px','important');"
-      "document.body&&document.body.style.setProperty('padding-bottom','${bottom}px','important');",
+      '(function(){function apply(){'
+      'var b=document.body;if(!b)return false;'
+      // Only pad body: padding on both html and body nests and doubles the
+      // gap. This single pad equals just the floating bar height.
+      'b.style.setProperty("padding-top","${top}px","important");'
+      'b.style.setProperty("padding-bottom","${bottom}px","important");'
+      'return true;}'
+      'if(apply())return;'
+      'var n=0,t=setInterval(function(){if(apply()||++n>50)clearInterval(t)},50);})();',
     );
   }
 
@@ -312,6 +334,7 @@ class ArticlePageState extends State<ArticlePage> {
     setState(() {
       loaded = state;
       navigated = state == _ArticleLoadState.Success;
+      if (state == _ArticleLoadState.Success) _everLoaded = true;
     });
   }
 
@@ -406,6 +429,7 @@ class ArticlePageState extends State<ArticlePage> {
       return;
     setState(() {
       loaded = _ArticleLoadState.Success;
+      _everLoaded = true;
     });
   }
 
@@ -495,7 +519,9 @@ class ArticlePageState extends State<ArticlePage> {
                   ? MediaQuery.paddingOf(context)
                   : EdgeInsets.zero;
               return IndexedStack(
-                index: loaded.index,
+                // Keep the WebView mounted after the first render so switching
+                // articles does not flip to the spinner and back (the blink).
+                index: _everLoaded ? 1 : loaded.index,
                 children: [
                   Padding(
                     padding: insets,
