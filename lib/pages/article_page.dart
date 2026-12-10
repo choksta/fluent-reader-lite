@@ -219,6 +219,12 @@ class ArticlePageState extends State<ArticlePage> {
       ..addJavaScriptChannel(
         'ArticleStatus',
         onMessageReceived: (message) {
+          // scrollDelta drives the bar in every mode, including raw pages.
+          // Read it before the reader-only guard drops everything else.
+          if (message.message.startsWith('scrollDelta:')) {
+            _onArticleMessage(message.message);
+            return;
+          }
           if (_target != SourceOpenTarget.Local &&
               _target != SourceOpenTarget.FullContent)
             return;
@@ -236,6 +242,13 @@ class ArticlePageState extends State<ArticlePage> {
           onPageStarted: (_) {
             _pagePaddingInjected = false;
             if (mounted) _onPageReady();
+            // Inject padding as soon as the document starts, before first
+            // paint. Doing it in onPageFinished relaid out the page and showed
+            // as a visible top jump when switching modes.
+            if (mounted && _rawWebPage) {
+              _injectRawPagePadding();
+              _injectRawScrollHook();
+            }
           },
           onPageFinished: (_) {
             if (mounted) _onWebpageReady();
@@ -243,30 +256,9 @@ class ArticlePageState extends State<ArticlePage> {
             // Keeping the WebView full-screen means the bar area still shows
             // page content through the glass instead of a dead white band.
             if (mounted && _rawWebPage && !_pagePaddingInjected) {
-              _pagePaddingInjected = true;
-              final p = MediaQuery.paddingOf(context);
-              final top = (p.top + kMinInteractiveDimensionCupertino).toInt();
-              final bottom =
-                  (p.bottom + kMinInteractiveDimensionCupertino).toInt();
-              _controller?.runJavaScript(
-                "document.body.style.setProperty('padding-top','${top}px','important');"
-                "document.body.style.setProperty('padding-bottom','${bottom}px','important');",
-              );
+              _injectRawPagePadding();
             }
-            if (mounted && _rawWebPage) {
-              // Third-party pages have no article.js. Hook their own scroll
-              // events and report through the same JS channel so the bar hides
-              // here too.
-              _controller?.runJavaScript(
-                '(function(){if(window.__barScrollHooked)return;'
-                'window.__barScrollHooked=true;var lastY=null;'
-                'window.addEventListener("scroll",function(){'
-                'var y=window.scrollY||document.documentElement.scrollTop||0;'
-                'if(lastY!==null)ArticleStatus.postMessage('
-                '"scrollDelta:"+(y-lastY).toFixed(1));'
-                'lastY=y;},{passive:true});})();',
-              );
-            }
+            if (mounted && _rawWebPage) _injectRawScrollHook();
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true) {
@@ -282,6 +274,37 @@ class ArticlePageState extends State<ArticlePage> {
     // Configure the canvas before attaching or navigating the WebView.
     await _setWebViewBackground(controller);
     return controller;
+  }
+
+  void _injectRawScrollHook() {
+    if (!mounted) return;
+    // Capture-phase listener on document catches scrolling of nested elements;
+    // the timer is a fallback for pages that scroll without firing events.
+    _controller?.runJavaScript(
+      '(function(){if(window.__barScrollHooked)return;'
+      'window.__barScrollHooked=true;var lastY=null;'
+      'function report(){var y=window.scrollY||document.documentElement.scrollTop||'
+      '(document.body?document.body.scrollTop:0)||0;'
+      'if(lastY!==null&&y!==lastY)ArticleStatus.postMessage('
+      '"scrollDelta:"+(y-lastY).toFixed(1));lastY=y;}'
+      'document.addEventListener("scroll",report,true);'
+      'window.addEventListener("scroll",report,{passive:true,capture:true});'
+      'setInterval(report,100);})();',
+    );
+  }
+
+  void _injectRawPagePadding() {
+    if (_pagePaddingInjected || !mounted) return;
+    _pagePaddingInjected = true;
+    final p = MediaQuery.paddingOf(context);
+    final top = (p.top + kMinInteractiveDimensionCupertino).toInt();
+    final bottom = (p.bottom + kMinInteractiveDimensionCupertino).toInt();
+    _controller?.runJavaScript(
+      "document.documentElement.style.setProperty('padding-top','${top}px','important');"
+      "document.documentElement.style.setProperty('padding-bottom','${bottom}px','important');"
+      "document.body&&document.body.style.setProperty('padding-top','${top}px','important');"
+      "document.body&&document.body.style.setProperty('padding-bottom','${bottom}px','important');",
+    );
   }
 
   void _setLoadState(int currId, _ArticleLoadState state) {
@@ -408,6 +431,9 @@ class ArticlePageState extends State<ArticlePage> {
     requestId += 1;
     loaded = _ArticleLoadState.Loading;
     navigated = false;
+    // Reset any bar hide from the previous mode so switching reader <-> webpage
+    // does not make the bar jump into or out of view.
+    _articleBarHide.value = 0;
     switch (_target) {
       case SourceOpenTarget.Local:
         _loadHtml(item, source);
