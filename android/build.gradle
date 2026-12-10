@@ -1,0 +1,35 @@
+allprojects {
+    repositories {
+        // China-friendly mirrors first, then the defaults. Fixes plugin
+        // dependency resolution when repo.maven.apache.org is unreachable.
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.buildDir = '../build'
+subprojects {
+    project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+subprojects {
+    project.evaluationDependsOn(':app')
+}
+
+// Plugins (e.g. android_system_font_weight) bring their own buildscript that
+// resolves AGP from mavenCentral, which is unreachable here. Prepend mirrors.
+gradle.beforeProject { p ->
+    if (p != rootProject) {
+        p.buildscript.repositories {
+            maven { url 'https://maven.aliyun.com/repository/public' }
+            maven { url 'https://maven.aliyun.com/repository/google' }
+            maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+        }
+    }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.layout.buildDirectory
+}
