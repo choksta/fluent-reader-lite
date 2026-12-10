@@ -47,7 +47,7 @@ class _ArticleItemState extends State<ArticleItem> {
     if (!widget.item.hasRead) {
       Global.itemsModel!.updateItem(widget.item.id, read: true);
     }
-    if (widget.source!.openTarget == SourceOpenTarget.External) {
+    if (widget.source?.openTarget == SourceOpenTarget.External) {
       launch(widget.item.link, forceSafariVC: false, forceWebView: false);
     } else {
       ArticleFocusScope.maybeOf(context)?.showArticle();
@@ -181,7 +181,7 @@ class _ArticleItemState extends State<ArticleItem> {
         children: [
           Expanded(
             child: Text(
-              widget.source!.name,
+              widget.source?.name ?? '',
               style: _descStyle,
               overflow: TextOverflow.ellipsis,
             ),

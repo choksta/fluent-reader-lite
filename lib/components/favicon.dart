@@ -21,7 +21,7 @@ class Favicon extends StatelessWidget {
       color: CupertinoColors.systemGrey.resolveFrom(context),
       child: Center(
         child: Text(
-          source != null && source!.name.isNotEmpty ? source!.name[0] : "?",
+          source?.name.isNotEmpty == true ? source!.name[0] : "?",
           style: _textStyle,
         ),
       ),
