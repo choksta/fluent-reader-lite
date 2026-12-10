@@ -76,7 +76,9 @@ class ArticlePageState extends State<ArticlePage> {
   void loadNewItem(String? id, {bool? isSource}) {
     ArticleFocusScope.maybeOf(context)?.showArticle();
     requestId += 1;
-    if (!Global.itemsModel!.getItem(id)!.hasRead) {
+    // With scroll-to-read enabled, mark read is deferred to the reader
+    // reaching the end (reported from article.js) instead of on open.
+    if (!Store.getScrollRead() && !Global.itemsModel!.getItem(id)!.hasRead) {
       Global.itemsModel!.updateItem(id, read: true);
     }
     setState(() {
@@ -97,6 +99,10 @@ class ArticlePageState extends State<ArticlePage> {
           ModalRoute.of(context)!.settings.arguments as Tuple2<String, bool>;
       iid = arguments.item1;
       _setFeed(arguments.item2);
+      // Mark the initially opened article read unless scroll-to-read defers it.
+      if (!Store.getScrollRead() && !Global.itemsModel!.getItem(iid)!.hasRead) {
+        Global.itemsModel!.updateItem(iid, read: true);
+      }
       ArticlePage._scheduleSelectionUpdate();
     }
     final brightness = CupertinoTheme.brightnessOf(context);
@@ -135,6 +141,46 @@ class ArticlePageState extends State<ArticlePage> {
     }
   }
 
+  Future<void> _goPrev() async {
+    final feed = _feed;
+    final idx = feed.iids.indexOf(iid);
+    if (idx <= 0) return;
+    loadNewItem(feed.iids[idx - 1]);
+  }
+
+  Future<void> _goNext() async {
+    final feed = _feed;
+    var idx = feed.iids.indexOf(iid);
+    if (idx == -1 || (idx == feed.iids.length - 1 && feed.allLoaded)) return;
+    if (idx == feed.iids.length - 1) {
+      await feed.loadMore();
+      idx = feed.iids.indexOf(iid);
+    }
+    if (idx != feed.iids.length - 1) {
+      loadNewItem(feed.iids[idx + 1]);
+    }
+  }
+
+  Future<void> _onArticleMessage(String message) async {
+    if (_target != SourceOpenTarget.Local &&
+        _target != SourceOpenTarget.FullContent) return;
+    if (message == 'read') {
+      final item = Global.itemsModel!.getItem(iid);
+      if (item != null && !item.hasRead) {
+        Global.itemsModel!.updateItem(iid, read: true);
+      }
+    } else if (message.startsWith('pos:')) {
+      final fraction = double.tryParse(message.substring(4));
+      if (fraction != null && iid != null) {
+        Store.setReadPosition(iid!, fraction);
+      }
+    } else if (message == 'swipe:next') {
+      _goNext();
+    } else if (message == 'swipe:prev') {
+      _goPrev();
+    }
+  }
+
   Future<WebViewController> getNewWebviewController() async {
     final currId = requestId;
     final params = WebViewPlatform.instance is WebKitWebViewPlatform
@@ -158,6 +204,8 @@ class ArticlePageState extends State<ArticlePage> {
             _setLoadState(currId, _ArticleLoadState.Success);
           } else if (message.message == 'failure') {
             _setLoadState(currId, _ArticleLoadState.Failure);
+          } else {
+            _onArticleMessage(message.message);
           }
         },
       )
@@ -253,6 +301,9 @@ class ArticlePageState extends State<ArticlePage> {
         'url': item.link,
         'fullContent': loadFull,
         'theme': _brightness!.index,
+        'trackReading': Store.getScrollRead(),
+        'restorePosition': Store.getReadPosition(item.id),
+        'swipeNavigation': Store.getSwipeNav(),
       });
       final controller = await getNewWebviewController();
       if (!mounted || currId != requestId) return;
@@ -491,11 +542,7 @@ class ArticlePageState extends State<ArticlePage> {
                     CupertinoToolbarItem(
                       icon: CupertinoIcons.chevron_up,
                       semanticLabel: S.of(context).prev,
-                      onPressed: idx <= 0
-                          ? null
-                          : () {
-                              loadNewItem(feed.iids[idx - 1]);
-                            },
+                      onPressed: idx <= 0 ? null : _goPrev,
                     ),
                     CupertinoToolbarItem(
                       icon: CupertinoIcons.chevron_down,
@@ -504,15 +551,7 @@ class ArticlePageState extends State<ArticlePage> {
                           (idx == -1 ||
                               (idx == feed.iids.length - 1 && feed.allLoaded))
                           ? null
-                          : () async {
-                              if (idx == feed.iids.length - 1) {
-                                await feed.loadMore();
-                              }
-                              idx = feed.iids.indexOf(iid);
-                              if (idx != feed.iids.length - 1) {
-                                loadNewItem(feed.iids[idx + 1]);
-                              }
-                            },
+                          : _goNext,
                     ),
                   ],
                   body: child!,

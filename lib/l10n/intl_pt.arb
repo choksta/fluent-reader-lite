@@ -134,5 +134,8 @@
   "blockKeywords": "Blocked keywords",
   "blockKeywordsHint": "New articles whose title or summary matches any keyword (regex supported) are marked read automatically. They stay searchable but leave the unread flow.",
   "addKeyword": "Add keyword",
-  "filtering": "Filtering"
+  "filtering": "Filtering",
+  "scrollRead": "Mark read on scroll",
+  "swipeNav": "Swipe to switch articles",
+  "readingBehavior": "Reading behavior"
 }

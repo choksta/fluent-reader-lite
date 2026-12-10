@@ -13,6 +13,8 @@ class ReadingPage extends StatefulWidget {
 
 class _ReadingPageState extends State<ReadingPage> {
   int _fontSize = Store.getArticleFontSize();
+  bool _scrollRead = Store.getScrollRead();
+  bool _swipeNav = Store.getSwipeNav();
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +44,25 @@ class _ReadingPageState extends State<ReadingPage> {
             withDivider: false,
           ),
         ], title: S.of(context).preferences),
+        ListTileGroup([
+          MyListTile(
+            title: Text(S.of(context).scrollRead),
+            trailing: CupertinoSwitch(
+              value: _scrollRead,
+              onChanged: (v) { setState(() { _scrollRead = v; }); Store.setScrollRead(v); },
+            ),
+            trailingChevron: false,
+          ),
+          MyListTile(
+            title: Text(S.of(context).swipeNav),
+            trailing: CupertinoSwitch(
+              value: _swipeNav,
+              onChanged: (v) { setState(() { _swipeNav = v; }); Store.setSwipeNav(v); },
+            ),
+            trailingChevron: false,
+            withDivider: false,
+          ),
+        ], title: S.of(context).readingBehavior),
       ]),
     );
   }

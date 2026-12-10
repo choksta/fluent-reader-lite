@@ -32,6 +32,9 @@ abstract class StoreKeys {
   // Reading preferences
   static const ARTICLE_FONT_SIZE = "articleFontSize";
   static const ARTICLE_FOCUS_MODE = "articleFocusMode";
+  static const SCROLL_READ = "scrollRead";
+  static const SWIPE_NAV = "swipeNav";
+  static const READ_POSITIONS = "readPositions";
 
   // Syncing
   static const SYNC_SERVICE = "syncService";
@@ -130,6 +133,54 @@ class Store {
   }
   static void setArticleFontSize(int value) {
     sp.setInt(StoreKeys.ARTICLE_FONT_SIZE, value);
+  }
+
+  static bool getScrollRead() {
+    return sp.getBool(StoreKeys.SCROLL_READ) ?? false;
+  }
+  static void setScrollRead(bool value) {
+    sp.setBool(StoreKeys.SCROLL_READ, value);
+  }
+
+  static bool getSwipeNav() {
+    return sp.getBool(StoreKeys.SWIPE_NAV) ?? true;
+  }
+  static void setSwipeNav(bool value) {
+    sp.setBool(StoreKeys.SWIPE_NAV, value);
+  }
+
+  // Reading positions are kept as a fraction (0..1) of article scroll so they
+  // survive font-size changes. Stored as a JSON map capped to recent items.
+  static const _maxReadPositions = 500;
+
+  static Map<String, double> _readPositions() {
+    final stored = sp.getString(StoreKeys.READ_POSITIONS);
+    if (stored == null) return <String, double>{};
+    try {
+      final parsed = jsonDecode(stored) as Map<String, dynamic>;
+      return parsed.map((k, v) => MapEntry(k, (v as num).toDouble()));
+    } catch (_) {
+      return <String, double>{};
+    }
+  }
+
+  static double getReadPosition(String iid) {
+    return _readPositions()[iid] ?? 0;
+  }
+
+  static void setReadPosition(String iid, double fraction) {
+    final positions = _readPositions();
+    if (fraction <= 0.01 || fraction >= 0.995) {
+      // At the very start or end there is nothing useful to resume.
+      positions.remove(iid);
+    } else {
+      positions.remove(iid);
+      positions[iid] = fraction;
+    }
+    while (positions.length > _maxReadPositions) {
+      positions.remove(positions.keys.first);
+    }
+    sp.setString(StoreKeys.READ_POSITIONS, jsonEncode(positions));
   }
 
   static String getErrorLog() {

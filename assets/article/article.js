@@ -21,6 +21,95 @@ async function getArticle(data) {
     return data.content
 }
 
+function postStatus(message) {
+    try {
+        ArticleStatus.postMessage(message)
+    } catch (_) {
+        // Channel not attached; ignore.
+    }
+}
+
+function scrollingElement() {
+    return document.scrollingElement || document.documentElement
+}
+
+function scrollFraction() {
+    const el = scrollingElement()
+    const max = el.scrollHeight - el.clientHeight
+    if (max <= 0) return 1
+    return Math.min(1, Math.max(0, el.scrollTop / max))
+}
+
+// Restore the last read position, then re-apply once images settle (they can
+// change document height after first paint). Stop re-applying once the reader
+// scrolls on their own.
+function restoreScrollPosition(fraction) {
+    if (!fraction || fraction <= 0.01) return
+    let userScrolled = false
+    const apply = () => {
+        if (userScrolled) return
+        const el = scrollingElement()
+        const max = el.scrollHeight - el.clientHeight
+        if (max > 0) el.scrollTop = Math.round(max * fraction)
+    }
+    const onUserScroll = () => { userScrolled = true }
+    window.addEventListener("scroll", onUserScroll, { passive: true, once: true })
+    requestAnimationFrame(apply)
+    window.addEventListener("load", () => setTimeout(apply, 200), { once: true })
+    setTimeout(() => { window.removeEventListener("scroll", onUserScroll); apply() }, 600)
+}
+
+// Report scroll position (throttled) and mark the article read once the reader
+// reaches the end — or immediately if the whole article fits on one screen.
+function setupScrollTracking() {
+    let sentRead = false
+    let lastSave = 0
+    const markRead = () => {
+        if (sentRead) return
+        sentRead = true
+        postStatus("read")
+    }
+    const checkShort = () => {
+        const el = scrollingElement()
+        if (el.scrollHeight - el.clientHeight <= 4) markRead()
+    }
+    requestAnimationFrame(checkShort)
+    window.addEventListener("load", () => setTimeout(checkShort, 300), { once: true })
+
+    window.addEventListener("scroll", () => {
+        const f = scrollFraction()
+        const now = Date.now()
+        if (now - lastSave > 400) {
+            lastSave = now
+            postStatus("pos:" + f.toFixed(4))
+        }
+        if (f >= 0.97) markRead()
+    }, { passive: true })
+}
+
+// Horizontal swipe to move between articles. Kept deliberately conservative so
+// it never fires during vertical scrolling or a text selection: the gesture
+// must be mostly horizontal and travel a fair distance.
+function setupSwipeNavigation() {
+    let sx = 0, sy = 0, tracking = false
+    document.addEventListener("touchstart", (e) => {
+        if (e.touches.length !== 1) { tracking = false; return }
+        sx = e.touches[0].clientX
+        sy = e.touches[0].clientY
+        tracking = true
+    }, { passive: true })
+    document.addEventListener("touchend", (e) => {
+        if (!tracking) return
+        tracking = false
+        const t = e.changedTouches[0]
+        const dx = t.clientX - sx
+        const dy = t.clientY - sy
+        if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.7) {
+            postStatus(dx < 0 ? "swipe:next" : "swipe:prev")
+        }
+    }, { passive: true })
+}
+
 async function renderArticle() {
     const payload = document.getElementById("article-data")
     const data = JSON.parse(payload.textContent)
@@ -53,10 +142,17 @@ async function renderArticle() {
     const main = document.getElementById("main")
     main.innerHTML = dom.body.innerHTML
     main.classList.add("show")
+
+    if (data.trackReading) {
+        restoreScrollPosition(data.restorePosition)
+        setupScrollTracking()
+    }
+    if (data.swipeNavigation) {
+        setupSwipeNavigation()
+    }
 }
 
 renderArticle().then(
-    () => ArticleStatus.postMessage("success"),
-    () => ArticleStatus.postMessage("failure"),
+    () => postStatus("success"),
+    () => postStatus("failure"),
 )
-

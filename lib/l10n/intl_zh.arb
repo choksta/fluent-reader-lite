@@ -134,5 +134,8 @@
   "blockKeywords": "屏蔽关键词",
   "blockKeywordsHint": "标题或摘要命中任一关键词（支持正则）的新文章会自动标记为已读，仍可搜索，但不再出现在未读流中。",
   "addKeyword": "添加关键词",
-  "filtering": "过滤"
+  "filtering": "过滤",
+  "scrollRead": "滚动到底自动已读",
+  "swipeNav": "左右滑动切换文章",
+  "readingBehavior": "阅读行为"
 }
