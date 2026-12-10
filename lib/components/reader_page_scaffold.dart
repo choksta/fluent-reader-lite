@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'ios_bar_layout.dart';
@@ -29,10 +30,14 @@ class ReaderPageScaffold extends StatelessWidget {
     this.resizeToAvoidBottomInset = true,
     this.keepMiddle = false,
     this.underlapNavigationBar = false,
+    this.navigationBarHide,
     required this.child,
   });
 
   final CupertinoNavigationBar? navigationBar;
+
+  /// Optional slide offset for the bar only. The list layout stays untouched.
+  final ValueListenable<double>? navigationBarHide;
   final Color? backgroundColor;
   final bool resizeToAvoidBottomInset;
   // Interactive content, such as the reader's view selector, is not a title.
@@ -65,7 +70,10 @@ class ReaderPageScaffold extends StatelessWidget {
         child: CupertinoPageScaffold(
           navigationBar: row == null
               ? (underlap
-                    ? _ObstructingNavigationBar(navigationBar!)
+                    ? _ObstructingNavigationBar(
+                        navigationBar!,
+                        navigationBarHide,
+                      )
                     : navigationBar)
               : null,
           backgroundColor: backgroundColor,
@@ -118,14 +126,28 @@ class ReaderPageScaffold extends StatelessWidget {
 // Retain the scaffold's original body bounds while drawing a translucent bar.
 class _ObstructingNavigationBar extends StatelessWidget
     implements ObstructingPreferredSizeWidget {
-  const _ObstructingNavigationBar(this.bar);
+  const _ObstructingNavigationBar(this.bar, [this.hide]);
   final CupertinoNavigationBar bar;
+  final ValueListenable<double>? hide;
   @override
   Size get preferredSize => bar.preferredSize;
   @override
   bool shouldFullyObstruct(BuildContext context) => true;
   @override
-  Widget build(BuildContext context) => bar;
+  Widget build(BuildContext context) {
+    final h = hide;
+    if (h == null) return bar;
+    // Only the painted bar slides; preferredSize and the obstruction region
+    // stay put so the list layout does not jump.
+    return ValueListenableBuilder<double>(
+      valueListenable: h,
+      builder: (context, offset, child) => Transform.translate(
+        offset: Offset(0, -offset),
+        child: child,
+      ),
+      child: bar,
+    );
+  }
 }
 
 /// Keeps the expanding large title below Duo's shared status/navigation row.

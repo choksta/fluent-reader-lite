@@ -64,6 +64,7 @@ function restoreScrollPosition(fraction) {
 function setupScrollTracking() {
     let sentRead = false
     let lastSave = 0
+    let lastY = null
     const markRead = () => {
         if (sentRead) return
         sentRead = true
@@ -77,6 +78,12 @@ function setupScrollTracking() {
     window.addEventListener("load", () => setTimeout(checkShort, 300), { once: true })
 
     window.addEventListener("scroll", () => {
+        const el = scrollingElement()
+        const y = el.scrollTop
+        // Unthrottled and tiny: the native bar mirrors this delta so it hides
+        // in sync with the finger instead of jumping after the 400ms save tick.
+        if (lastY !== null) postStatus("scrollDelta:" + (y - lastY).toFixed(1))
+        lastY = y
         const f = scrollFraction()
         const now = Date.now()
         if (now - lastSave > 400) {

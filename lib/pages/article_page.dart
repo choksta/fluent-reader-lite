@@ -58,6 +58,7 @@ class ArticlePageState extends State<ArticlePage> {
   final _shareButtonKey = GlobalKey();
   WebViewController? _controller;
   bool _pagePaddingInjected = false;
+  final _articleBarHide = ValueNotifier<double>(0);
   Brightness? _brightness;
   int requestId = 0;
   _ArticleLoadState loaded = _ArticleLoadState.Loading;
@@ -175,6 +176,11 @@ class ArticlePageState extends State<ArticlePage> {
       if (item != null && !item.hasRead) {
         Global.itemsModel!.updateItem(iid, read: true);
       }
+    } else if (message.startsWith('scrollDelta:')) {
+      // The JS side sends one per scroll frame. Mirror it onto the bar;
+      // positive delta means the reader is scrolling down.
+      final d = double.tryParse(message.substring('scrollDelta:'.length)) ?? 0;
+      _articleBarHide.value = (_articleBarHide.value + d).clamp(0, 80);
     } else if (message.startsWith('pos:')) {
       final fraction = double.tryParse(message.substring(4));
       final currentIid = iid;
@@ -506,6 +512,7 @@ class ArticlePageState extends State<ArticlePage> {
           child: ReaderPageScaffold(
             keepMiddle: true,
             underlapNavigationBar: true,
+            navigationBarHide: _articleBarHide,
             navigationBar: CupertinoNavigationBar(
               padding: EdgeInsetsDirectional.zero,
               backgroundColor: readerBarColor(context),
