@@ -4,7 +4,7 @@ import 'package:fluent_reader_lite/components/article_focus_scope.dart';
 import 'package:fluent_reader_lite/components/reader_pane_layout.dart';
 import 'package:fluent_reader_lite/components/ios_bar_layout.dart';
 import 'package:fluent_reader_lite/components/reader_page_scaffold.dart';
-import 'package:fluent_reader_lite/components/reader_bar.dart';
+import 'package:fluent_reader_lite/components/glass_tab_bar.dart';
 import 'package:fluent_reader_lite/generated/l10n.dart';
 import 'package:fluent_reader_lite/main.dart';
 import 'package:fluent_reader_lite/models/services/service_import.dart';
@@ -183,43 +183,83 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget buildLeft(BuildContext context) {
-    return CupertinoTabScaffold(
-      controller: _controller,
-      backgroundColor: CupertinoColors.systemBackground,
-      tabBar: CupertinoTabBar(
-        backgroundColor: readerBarColor(context),
-        border: Border(top: readerBarBorder(context).bottom),
-        onTap: _scrollTopNotifier.onTap,
-        items: [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.timeline),
-            label: S.of(context).feed,
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.list),
-            label: S.of(context).subscriptions,
-          ),
-        ],
-      ),
-      tabBuilder: (context, index) {
-        return _buildNavigator(
-          navigatorKey: _tabNavigatorKeys[index],
-          heroController: _heroControllers[index],
-          observer: _tabObservers[index],
-          routes: {
-            '/': (context) {
-              Widget page = index == 0
-                  ? ItemListPage(_scrollTopNotifier)
-                  : SubscriptionListPage(_scrollTopNotifier);
-              return _constructPage(context, page);
+    // The scaffold still owns tab switching and the two navigators, but its own
+    // tab bar is collapsed to zero height so content reaches the bottom edge.
+    // A floating glass capsule is overlaid instead, freeing the strip a
+    // full-width bar used to occupy.
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: CupertinoTabScaffold(
+            controller: _controller,
+            backgroundColor: CupertinoColors.systemBackground,
+            tabBar: CupertinoTabBar(
+              height: 0,
+              backgroundColor: CupertinoColors.transparent,
+              border: null,
+              onTap: _scrollTopNotifier.onTap,
+              items: [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.timeline),
+                  label: S.of(context).feed,
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.list),
+                  label: S.of(context).subscriptions,
+                ),
+              ],
+            ),
+            tabBuilder: (context, index) {
+              return _buildNavigator(
+                navigatorKey: _tabNavigatorKeys[index],
+                heroController: _heroControllers[index],
+                observer: _tabObservers[index],
+                routes: {
+                  '/': (context) {
+                    Widget page = index == 0
+                        ? ItemListPage(_scrollTopNotifier)
+                        : SubscriptionListPage(_scrollTopNotifier);
+                    return _constructPage(context, page);
+                  },
+                  '/feed': (context) {
+                    Widget page = ItemListPage(_scrollTopNotifier);
+                    return _constructPage(context, page);
+                  },
+                },
+              );
             },
-            '/feed': (context) {
-              Widget page = ItemListPage(_scrollTopNotifier);
-              return _constructPage(context, page);
-            },
-          },
-        );
-      },
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) => GlassCapsuleTabBar(
+              selectedIndex: _controller.index,
+              onSelected: (i) {
+                if (i == _controller.index) {
+                  _scrollTopNotifier.onTap(i);
+                } else {
+                  _controller.index = i;
+                  _scrollTopNotifier.onTap(i);
+                }
+              },
+              items: [
+                GlassCapsuleTab(
+                  icon: const Icon(Icons.timeline),
+                  label: S.of(context).feed,
+                ),
+                GlassCapsuleTab(
+                  icon: const Icon(Icons.list),
+                  label: S.of(context).subscriptions,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 

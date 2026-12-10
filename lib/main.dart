@@ -33,6 +33,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'generated/l10n.dart';
 import 'models/global_model.dart';
+import 'package:kyant_glass/kyant_glass.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,6 +44,8 @@ void main() async {
       SystemUiOverlayStyle(statusBarColor: Colors.transparent),
     );
   }
+  // Preload the liquid-glass shaders before the first frame.
+  await KyantGlass.precache();
   runApp(MyApp());
   SystemChannels.lifecycle.setMessageHandler((msg) async {
     if (msg == AppLifecycleState.resumed.toString()) {

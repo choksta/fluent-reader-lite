@@ -1,12 +1,14 @@
-import 'dart:ui';
-
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:fluent_reader_lite/components/glass_tab_bar.dart';
+import 'package:kyant_glass/kyant_glass.dart';
 
 import 'ios_bar_layout.dart';
 
 // Keep the underlap layout stable when the accessibility preference changes.
-bool get readerBarBlurEnabled => defaultTargetPlatform == TargetPlatform.iOS;
+// Liquid glass needs the bar to be translucent, so this is enabled on Android
+// too (not just iOS) to let the backdrop show through.
+bool get readerBarBlurEnabled => true;
 
 bool readerReduceTransparency(BuildContext context) =>
     defaultTargetPlatform == TargetPlatform.iOS &&
@@ -17,8 +19,10 @@ Color readerBarColor(BuildContext context, [Color? background]) {
     background ?? CupertinoColors.systemBackground,
     context,
   );
+  // A light tint keeps text legible over busy content while still letting the
+  // liquid-glass refraction show what scrolls underneath.
   return color.withValues(
-    alpha: readerBarBlurEnabled && !readerReduceTransparency(context) ? 0.8 : 1,
+    alpha: readerReduceTransparency(context) ? 1 : 0.62,
   );
 }
 
@@ -74,16 +78,37 @@ class ReaderBarBackground extends StatelessWidget {
     final background = reduceTransparency && color.a > 0
         ? color.withValues(alpha: 1)
         : color;
-    return ClipRect(
-      child: BackdropFilter(
-        enabled: blur && !reduceTransparency && background.a < 1,
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(border: border),
-          child: ColoredBox(color: background, child: child),
-        ),
+    final glass = blur && !reduceTransparency && background.a < 1;
+    final content = DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(border: border),
+      child: ColoredBox(
+        // The glass shader supplies the frosted fill; keep the tint transparent
+        // enough that the backdrop shows through.
+        color: glass ? const Color(0x00000000) : background,
+        child: child,
       ),
+    );
+    return ClipRect(
+      child: glass
+          ? KyantGlass(
+              // A navigation bar spans the full width, so square corners and a
+              // gentle refraction keep the edge from bowing content awkwardly.
+              radius: 0,
+              blur: 5,
+              refractionHeight: 14,
+              refractionAmount: 6,
+              dispersion: .2,
+              tint: background,
+              highlight: .6,
+              innerShadow: const KyantShadow.inner(
+                radius: 1,
+                offset: Offset(0, -0.5),
+                color: Color(0x14000000),
+              ),
+              child: content,
+            )
+          : content,
     );
   }
 }
@@ -136,9 +161,11 @@ class ReaderListScrollbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Leave room for the floating capsule tab bar so the last row can scroll
+    // clear of it instead of hiding behind the glass.
     final bottom = readerBarBlurEnabled
-        ? MediaQuery.paddingOf(context).bottom
-        : 0.0;
+        ? MediaQuery.paddingOf(context).bottom + kGlassCapsuleBottomInset
+        : kGlassCapsuleBottomInset;
     final contentMediaQuery = MediaQuery.of(context)
         .removePadding(removeBottom: bottom > 0);
     final scrollbarMediaQuery = readerBarBlurEnabled && topInset != null
