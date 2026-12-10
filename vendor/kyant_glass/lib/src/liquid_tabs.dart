@@ -224,7 +224,7 @@ class _LiquidBottomTabsState extends State<LiquidBottomTabs>
         blur: widget.blur,
         refractionHeight: widget.lensHeight,
         refractionAmount: widget.lensAmount,
-        dispersion: 1,
+        dispersion: 0.15,
         highlight: .07,
         tint: widget.tint,
         child: AnimatedBuilder(
@@ -407,7 +407,7 @@ class _LiquidBottomTabsState extends State<LiquidBottomTabs>
                             blur: 0,
                             refractionHeight: widget.indicatorHeight * p,
                             refractionAmount: widget.indicatorAmount * p,
-                            dispersion: 1,
+                            dispersion: 0.15,
                             highlight: .07 * p,
                             tint:
                                 (Theme.of(context).brightness == Brightness.dark

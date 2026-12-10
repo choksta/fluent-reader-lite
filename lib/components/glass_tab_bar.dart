@@ -8,7 +8,7 @@ import 'package:kyant_glass/kyant_glass.dart';
 /// last row can scroll clear of the capsule instead of hiding behind it.
 /// Must stay equal to `_height + _bottomMargin` below, so the empty strip under
 /// the capsule is no taller than the capsule itself.
-const double kGlassCapsuleBottomInset = 62;
+const double kGlassCapsuleBottomInset = 54;
 
 /// A floating liquid-glass capsule tab bar.
 ///
@@ -35,13 +35,13 @@ class GlassCapsuleTabBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final List<GlassCapsuleTab> items;
 
-  static const double _height = 56;
-  static const double _sideMargin = 24;
-  static const double _bottomMargin = 6;
+  static const double _height = 50;
+  static const double _sideMargin = 20;
+  static const double _bottomMargin = 4;
 
   /// iOS 26/27 floating tab bars hug their content instead of spanning the
   /// screen, so the strip beside them keeps showing the list.
-  static const double _maxWidth = 300;
+  static const double _maxWidth = 260;
 
   @override
   Widget build(BuildContext context) {
@@ -59,10 +59,23 @@ class GlassCapsuleTabBar extends StatelessWidget {
     // and it turns opaque, so this sits just past the midpoint.
     final tint = dark
         ? const Color(0x1AFFFFFF)
-        : const Color(0x52FFFFFF);
+        : const Color(0x6BFFFFFF);
     final radius = BorderRadius.circular(_height / 2);
-    return SafeArea(
-      top: false,
+    // LiquidBottomTabs only reports a change when the index differs, so tapping
+    // the already-selected tab never reaches onSelected — where the
+    // scroll-to-top hook lives. Handle the double tap here instead.
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onDoubleTapDown: (details) {
+        final box = context.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize) return;
+        final local = box.globalToLocal(details.globalPosition);
+        final index = (local.dx / box.size.width * items.length).floor()
+            .clamp(0, items.length - 1);
+        onSelected(index);
+      },
+      child: SafeArea(
+        top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           _sideMargin,
@@ -88,7 +101,7 @@ class GlassCapsuleTabBar extends StatelessWidget {
                     border: Border.all(
                       color: dark
                           ? const Color(0x33FFFFFF)
-                          : const Color(0xCCFFFFFF),
+                          : const Color(0xB3FFFFFF),
                       width: 1,
                     ),
                     boxShadow: [
@@ -128,16 +141,17 @@ class GlassCapsuleTabBar extends StatelessWidget {
                     // A 10px lens band on a 64px capsule reads as no refraction
                     // at all. Widening the band and pushing the amount makes the
                     // rim actually bend what scrolls behind it.
-                    blur: 2.5,
-                    lensHeight: 17,
-                    lensAmount: 56,
-                    indicatorHeight: 16,
-                    indicatorAmount: 26,
+                    blur: 2,
+                    lensHeight: 11,
+                    lensAmount: 26,
+                    indicatorHeight: 11,
+                    indicatorAmount: 14,
                   ),
                 ),
               ),
             );
           },
+        ),
         ),
       ),
     );
