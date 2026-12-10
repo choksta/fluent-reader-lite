@@ -6,6 +6,7 @@ import 'package:fluent_reader_lite/models/service.dart';
 import 'package:fluent_reader_lite/models/source.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
+import 'package:html/dom.dart' show Document;
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 import 'package:tuple/tuple.dart';
@@ -18,9 +19,14 @@ class LocalServiceHandler extends ServiceHandler {
   static const _userAgent =
       "Mozilla/5.0 (compatible; FluentReaderLite/1.1; +https://github.com/yang991178/fluent-reader-lite)";
   static const _keyFetchLimit = "localFetchLimit";
+
+  /// Reused across requests so TCP/TLS connections are pooled instead of
+  /// re-handshaking on every refresh (a big win with many sources or on
+  /// high-latency networks).
+  static final http.Client _client = http.Client();
   /// A manual pull-to-refresh sets [forceFetch] to bypass the per-source
   /// [RSSSource.refreshMinutes] throttling window.
-  static const _concurrency = 4;
+  static const _concurrency = 6;
 
   /// Set by SyncModel for manual refreshes so all sources are rechecked.
   bool forceFetch = false;
@@ -55,9 +61,9 @@ class LocalServiceHandler extends ServiceHandler {
     if (lastModified != null && lastModified.isNotEmpty) {
       headers["if-modified-since"] = lastModified;
     }
-    return http.get(Uri.parse(url), headers: headers).timeout(
-      const Duration(seconds: 20),
-    );
+    return _client
+        .get(Uri.parse(url), headers: headers)
+        .timeout(const Duration(seconds: 20));
   }
 
   /// Fetch one feed and return its channel/feed title. Throws on errors.
@@ -159,24 +165,28 @@ class LocalServiceHandler extends ServiceHandler {
         for (final r in existingRows) r["iid"] as String: r["date"] as int,
       };
       final fresh = <RSSItem>[];
+      final dateFixes = <String, int>{};
       for (final item in parsed) {
         final stored = existingDates[item.id];
         if (stored == null) {
           fresh.add(item);
         } else if (stored != item.date.millisecondsSinceEpoch) {
           // Self-heal timestamps that were stored wrong by an earlier date
-          // parser, without altering the user's read/starred state.
-          await Global.db!.update(
-            "items",
-            {"date": item.date.millisecondsSinceEpoch},
-            where: "iid = ?",
-            whereArgs: [item.id],
-          );
-          // Also correct the in-memory copy so the change shows immediately.
+          // parser, without altering the user's read/starred state. Collected
+          // and written as one batch below instead of one query per item.
+          dateFixes[item.id] = item.date.millisecondsSinceEpoch;
           final cached = Global.itemsModel!.getItem(item.id);
           if (cached != null) cached.date = item.date;
           needsBroadcast = true;
         }
+      }
+      if (dateFixes.isNotEmpty) {
+        final fixBatch = Global.db!.batch();
+        dateFixes.forEach((iid, ms) {
+          fixBatch.update("items", {"date": ms},
+              where: "iid = ?", whereArgs: [iid]);
+        });
+        await fixBatch.commit(noResult: true);
       }
 
       if (needsBroadcast) Global.feedsModel!.broadcast();
@@ -258,8 +268,10 @@ class LocalServiceHandler extends ServiceHandler {
         starred: false,
       );
 
+      // Reuse the DOM already parsed above instead of parsing the content a
+      // second time just to find the thumbnail.
       final thumb = _attrOf(entry, ["url"], ["enclosure", "thumbnail", "content"]) ??
-          _firstImageUrl(content);
+          _firstImageUrl(dom);
       if (thumb != null) item.thumb = thumb;
       items.add(item);
     }
@@ -311,9 +323,8 @@ class LocalServiceHandler extends ServiceHandler {
     return null;
   }
 
-  String? _firstImageUrl(String htmlContent) {
-    final doc = html_parser.parseFragment(htmlContent);
-    for (final img in doc.querySelectorAll("img")) {
+  String? _firstImageUrl(Document dom) {
+    for (final img in dom.querySelectorAll("img")) {
       final src = img.attributes["src"];
       if (src != null && src.startsWith("http")) return src;
     }
