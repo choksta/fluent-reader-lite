@@ -44,6 +44,8 @@ class _HomePageState extends State<HomePage>
   bool _focusMode = Store.sp.getBool(StoreKeys.ARTICLE_FOCUS_MODE) ?? false;
   bool _dragStartedOpen = false;
   final _scrollTopNotifier = ScrollTopNotifier();
+  /// How far the floating bar is slid off-screen while scrolling.
+  final _barHide = ValueNotifier<double>(0);
   final _controller = CupertinoTabController();
   final _articleObserver = _NavigationObserver();
   final _tabObservers = List.generate(2, (_) => _NavigationObserver());
@@ -104,6 +106,7 @@ class _HomePageState extends State<HomePage>
     _uriSub.cancel();
     _listReveal.dispose();
     _scrollTopNotifier.dispose();
+    _barHide.dispose();
     _controller.dispose();
     _articleObserver.hasPages.dispose();
     for (final observer in _tabObservers) {
@@ -190,7 +193,24 @@ class _HomePageState extends State<HomePage>
     return Stack(
       children: [
         Positioned.fill(
-          child: CupertinoTabScaffold(
+          child: NotificationListener<ScrollUpdateNotification>(
+            // Mirror the scroll delta onto the bar instead of consuming it:
+            // the list must keep scrolling at full speed while the bar slides.
+            onNotification: (n) {
+              final delta = n.scrollDelta ?? 0;
+              if (delta != 0) {
+                _barHide.value = (_barHide.value + delta).clamp(0, 70);
+              }
+              return false;
+            },
+            child: NotificationListener<ScrollEndNotification>(
+              // Settle to fully shown or fully hidden so the bar never rests
+              // half off-screen.
+              onNotification: (_) {
+                _barHide.value = _barHide.value > 35 ? 70.0 : 0.0;
+                return false;
+              },
+              child: CupertinoTabScaffold(
             controller: _controller,
             backgroundColor: CupertinoColors.systemBackground,
             tabBar: CupertinoTabBar(
@@ -230,35 +250,45 @@ class _HomePageState extends State<HomePage>
             },
           ),
         ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: ListenableBuilder(
-            listenable: _controller,
-            builder: (context, _) => GlassCapsuleTabBar(
-              selectedIndex: _controller.index,
-              onSelected: (i) {
-                if (i == _controller.index) {
-                  _scrollTopNotifier.onTap(i);
-                } else {
-                  _controller.index = i;
-                  _scrollTopNotifier.onTap(i);
-                }
-              },
-              items: [
-                GlassCapsuleTab(
-                  icon: Icons.timeline,
-                  label: S.of(context).feed,
-                ),
-                GlassCapsuleTab(
-                  icon: Icons.list,
-                  label: S.of(context).subscriptions,
-                ),
-              ],
-            ),
+      ),
+    ),
+    Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: ValueListenableBuilder<double>(
+        valueListenable: _barHide,
+        builder: (context, hide, child) => Transform.translate(
+          offset: Offset(0, hide),
+          child: child,
+        ),
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) => GlassCapsuleTabBar(
+            selectedIndex: _controller.index,
+            onSelected: (i) {
+              _barHide.value = 0;
+              if (i == _controller.index) {
+                _scrollTopNotifier.onTap(i);
+              } else {
+                _controller.index = i;
+                _scrollTopNotifier.onTap(i);
+              }
+            },
+            items: [
+              GlassCapsuleTab(
+                icon: Icons.timeline,
+                label: S.of(context).feed,
+              ),
+              GlassCapsuleTab(
+                icon: Icons.list,
+                label: S.of(context).subscriptions,
+              ),
+            ],
           ),
         ),
+      ),
+    ),
       ],
     );
   }
