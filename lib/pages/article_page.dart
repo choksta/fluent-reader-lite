@@ -169,6 +169,13 @@ class ArticlePageState extends State<ArticlePage> {
   }
 
   Future<void> _onArticleMessage(String message) async {
+    // The scroll delta drives the bar in every mode, including raw webpages —
+    // keep it ahead of the reader-only guard below.
+    if (message.startsWith('scrollDelta:')) {
+      final d = double.tryParse(message.substring('scrollDelta:'.length)) ?? 0;
+      _articleBarHide.value = (_articleBarHide.value + d).clamp(0, 120);
+      return;
+    }
     if (_target != SourceOpenTarget.Local &&
         _target != SourceOpenTarget.FullContent) return;
     if (message == 'read') {
@@ -176,11 +183,6 @@ class ArticlePageState extends State<ArticlePage> {
       if (item != null && !item.hasRead) {
         Global.itemsModel!.updateItem(iid, read: true);
       }
-    } else if (message.startsWith('scrollDelta:')) {
-      // The JS side sends one per scroll frame. Mirror it onto the bar;
-      // positive delta means the reader is scrolling down.
-      final d = double.tryParse(message.substring('scrollDelta:'.length)) ?? 0;
-      _articleBarHide.value = (_articleBarHide.value + d).clamp(0, 80);
     } else if (message.startsWith('pos:')) {
       final fraction = double.tryParse(message.substring(4));
       final currentIid = iid;
@@ -249,6 +251,20 @@ class ArticlePageState extends State<ArticlePage> {
               _controller?.runJavaScript(
                 "document.body.style.setProperty('padding-top','${top}px','important');"
                 "document.body.style.setProperty('padding-bottom','${bottom}px','important');",
+              );
+            }
+            if (mounted && _rawWebPage) {
+              // Third-party pages have no article.js. Hook their own scroll
+              // events and report through the same JS channel so the bar hides
+              // here too.
+              _controller?.runJavaScript(
+                '(function(){if(window.__barScrollHooked)return;'
+                'window.__barScrollHooked=true;var lastY=null;'
+                'window.addEventListener("scroll",function(){'
+                'var y=window.scrollY||document.documentElement.scrollTop||0;'
+                'if(lastY!==null)ArticleStatus.postMessage('
+                '"scrollDelta:"+(y-lastY).toFixed(1));'
+                'lastY=y;},{passive:true});})();',
               );
             }
           },
