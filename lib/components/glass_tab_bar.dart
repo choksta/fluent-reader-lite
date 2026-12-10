@@ -8,7 +8,7 @@ import 'package:kyant_glass/kyant_glass.dart';
 /// last row can scroll clear of the capsule instead of hiding behind it.
 /// Must stay equal to `_height + _bottomMargin` below, so the empty strip under
 /// the capsule is no taller than the capsule itself.
-const double kGlassCapsuleBottomInset = 70;
+const double kGlassCapsuleBottomInset = 62;
 
 /// A floating liquid-glass capsule tab bar.
 ///
@@ -35,7 +35,7 @@ class GlassCapsuleTabBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final List<GlassCapsuleTab> items;
 
-  static const double _height = 64;
+  static const double _height = 56;
   static const double _sideMargin = 24;
   static const double _bottomMargin = 6;
 
@@ -94,17 +94,19 @@ class GlassCapsuleTabBar extends StatelessWidget {
                     boxShadow: [
                       BoxShadow(
                         color: CupertinoColors.black.withValues(
-                          alpha: dark ? .52 : .20,
+                          alpha: dark ? .48 : .16,
                         ),
-                        blurRadius: 32,
-                        offset: const Offset(0, 12),
-                        spreadRadius: -6,
+                        blurRadius: 22,
+                        offset: const Offset(0, 8),
+                        // Negative spread pulls the shadow back under the
+                        // capsule; a wide one smeared grey into the gesture bar.
+                        spreadRadius: -8,
                       ),
                       BoxShadow(
                         color: CupertinoColors.black.withValues(
-                          alpha: dark ? .30 : .08,
+                          alpha: dark ? .26 : .05,
                         ),
-                        blurRadius: 4,
+                        blurRadius: 3,
                         offset: const Offset(0, 1),
                       ),
                     ],
