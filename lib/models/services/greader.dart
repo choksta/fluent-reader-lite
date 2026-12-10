@@ -255,7 +255,7 @@ class GReaderServiceHandler extends ServiceHandler {
         id: i["id"],
         source: i["origin"]["streamId"],
         title: i["title"],
-        link: i["canonical"][0]["href"],
+        link: _firstHref(i),
         date: DateTime.fromMillisecondsSinceEpoch(i["published"] * 1000),
         content: dom.body!.innerHtml,
         snippet: dom.documentElement!.text.trim(),
@@ -361,5 +361,19 @@ class GReaderServiceHandler extends ServiceHandler {
   @override
   Future<void> unstar(RSSItem item) async {
     await _editTag(item.id, _STAR_TAG, add: false);
+  }
+
+  /// GReader entries usually carry `canonical`, but not always — InoReader can
+  /// omit it or send an empty list. Reading `[0]` blindly crashed the entire
+  /// fetch, so fall back to `alternate` and finally to an empty link.
+  String _firstHref(dynamic entry) {
+    for (final key in const ["canonical", "alternate"]) {
+      final list = entry[key];
+      if (list is List && list.isNotEmpty) {
+        final href = list.first["href"];
+        if (href is String && href.isNotEmpty) return href;
+      }
+    }
+    return "";
   }
 }

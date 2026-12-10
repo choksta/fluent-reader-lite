@@ -181,10 +181,13 @@ class FeverServiceHandler extends ServiceHandler {
       _fetchAPI(params: "&unread_item_ids"),
       _fetchAPI(params: "&saved_item_ids"),
     ]);
-    final unreadIds = responses[0]!["unread_item_ids"];
-    final starredIds = responses[1]!["saved_item_ids"];
-    return Tuple2(
-        Set.from(unreadIds.split(",")), Set.from(starredIds.split(",")));
+    // The API can answer with a bare null; dereferencing it used to abort the
+    // whole sync instead of simply reporting "nothing unread".
+    final unreadIds = responses[0]?["unread_item_ids"] as String? ?? "";
+    final starredIds = responses[1]?["saved_item_ids"] as String? ?? "";
+    Set<String> splitIds(String raw) =>
+        Set.from(raw.split(",").where((s) => s.isNotEmpty));
+    return Tuple2(splitIds(unreadIds), splitIds(starredIds));
   }
 
   Future<void> _markItem(RSSItem item, String asType) async {
