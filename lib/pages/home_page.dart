@@ -46,6 +46,8 @@ class _HomePageState extends State<HomePage>
   final _scrollTopNotifier = ScrollTopNotifier();
   /// How far the floating bar is slid off-screen while scrolling.
   final _barHide = ValueNotifier<double>(0);
+  bool _syncing = false;
+  DateTime? _syncEndedAt;
   final _controller = CupertinoTabController();
   final _articleObserver = _NavigationObserver();
   final _tabObservers = List.generate(2, (_) => _NavigationObserver());
@@ -99,11 +101,24 @@ class _HomePageState extends State<HomePage>
     );
     final appLinks = AppLinks();
     _uriSub = appLinks.uriLinkStream.listen(_uriStreamListener);
+    Global.syncModel?.addListener(_onSyncChanged);
+  }
+
+  void _onSyncChanged() {
+    final syncing = Global.syncModel?.syncing ?? false;
+    if (!syncing && _syncing) {
+      // Pull-to-refresh pulls the list past its edge and then springs back;
+      // those scroll deltas are not a real "scroll down" gesture.
+      _syncEndedAt = DateTime.now();
+      _barHide.value = 0;
+    }
+    _syncing = syncing;
   }
 
   @override
   dispose() {
     _uriSub.cancel();
+    Global.syncModel?.removeListener(_onSyncChanged);
     _listReveal.dispose();
     _scrollTopNotifier.dispose();
     _barHide.dispose();
@@ -197,6 +212,12 @@ class _HomePageState extends State<HomePage>
             // Mirror the scroll delta onto the bar instead of consuming it:
             // the list must keep scrolling at full speed while the bar slides.
             onNotification: (n) {
+              if (_syncing ||
+                  (_syncEndedAt != null &&
+                      DateTime.now().difference(_syncEndedAt!) <
+                          const Duration(milliseconds: 500))) {
+                return false;
+              }
               final delta = n.scrollDelta ?? 0;
               if (delta != 0) {
                 _barHide.value = (_barHide.value + delta).clamp(0, 70);
