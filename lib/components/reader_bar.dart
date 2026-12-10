@@ -163,13 +163,14 @@ class ReaderListScrollbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Leave room for the floating capsule tab bar so the last row can scroll
-    // clear of it instead of hiding behind the glass.
-    final bottom = readerBarBlurEnabled
-        ? MediaQuery.paddingOf(context).bottom + kGlassCapsuleBottomInset
-        : kGlassCapsuleBottomInset;
+    // Like SeeReborn: content paints all the way to the physical bottom and
+    // the gesture bar sits on top of it. A trailing reserve here leaves a dead
+    // strip under the handle that reads as an opaque, un-immersive bar.
+    // shortcut: the last row can sit under the floating capsule; scroll it up
+    // to read it. Upgrade only if full last-row visibility matters more.
+    final bottom = 0.0;
     final contentMediaQuery = MediaQuery.of(context)
-        .removePadding(removeBottom: bottom > 0);
+        .removePadding(removeBottom: true);
     final scrollbarMediaQuery = readerBarBlurEnabled && topInset != null
         ? contentMediaQuery.copyWith(
             padding: contentMediaQuery.padding.copyWith(top: topInset),

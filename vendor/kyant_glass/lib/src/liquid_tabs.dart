@@ -130,8 +130,8 @@ class _LiquidBottomTabsState extends State<LiquidBottomTabs>
 
   void _pressed() {
     _spring(_press, 1, 1000, 1);
-    _spring(_sx, 78 / 56, 250, .6);
-    _spring(_sy, 78 / 56, 250, .7);
+    _spring(_sx, 64 / 56, 500, .6);
+    _spring(_sy, 64 / 56, 500, .7);
   }
 
   void _dragTick(Duration elapsed) {
@@ -373,9 +373,9 @@ class _LiquidBottomTabsState extends State<LiquidBottomTabs>
               4 * fraction.sign * Curves.easeOut.transform(fraction.abs());
           final ltr = Directionality.of(context) == TextDirection.ltr;
           final visualIndex = ltr ? index : widget.tabs.length - 1 - index;
-          final scale = 1 + 16 / widget.width * p;
-          final width = _tabWidth + 8 * p;
-          final height = widget.height - 8 + 4 * p;
+          final scale = 1 + 8 / widget.width * p;
+          final width = _tabWidth + 4 * p;
+          final height = widget.height - 4 + 2 * p;
           return Transform.translate(
             offset: Offset(shift, 0),
             child: Transform.scale(
@@ -397,7 +397,7 @@ class _LiquidBottomTabsState extends State<LiquidBottomTabs>
                           key: const ValueKey('kyant-dock-lens'),
                           alignment: Alignment.center,
                           transform: Matrix4.diagonal3Values(
-                            _reduce ? 1 : _sx.value / (1 - velocity * .75),
+                            _reduce ? 1 : _sx.value / (1 - velocity * .45),
                             _reduce ? 1 : _sy.value * (1 - velocity * .25),
                             1,
                           ),

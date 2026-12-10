@@ -448,11 +448,14 @@ class ArticlePageState extends State<ArticlePage> {
                       // Reader layouts (local / full content) push their own
                       // body down from JS so content can still scroll under the
                       // glass. A raw publisher page has no idea our bars exist,
-                      // so reserve just the bar itself — not the status area,
-                      // which the translucent bar happily covers — or the page
-                      // starts with a dead band of white.
-                      topInset: _rawWebPage ? kMinInteractiveDimensionCupertino : 0,
-                      bottomInset: _rawWebPage ? kMinInteractiveDimensionCupertino : 0,
+                      // so reserve the full status area + bar height or its
+                      // first lines sit underneath the navigation bar.
+                      topInset: _rawWebPage
+                          ? insets.top + kMinInteractiveDimensionCupertino
+                          : 0,
+                      bottomInset: _rawWebPage
+                          ? insets.bottom + kMinInteractiveDimensionCupertino
+                          : 0,
                     )
                   else
                     const SizedBox.shrink(),
