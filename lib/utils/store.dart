@@ -183,10 +183,38 @@ class Store {
     sp.setString(StoreKeys.READ_POSITIONS, jsonEncode(positions));
   }
 
+  // ---- Feed list scroll memory ----
+  // Stored per feed key ("all" or the joined source ids) as a pixel offset.
+  static const _feedScrollKey = "feedScroll";
+
+  static Map<String, double> _feedScrollAll() {
+    final stored = sp.getString(_feedScrollKey);
+    if (stored == null) return <String, double>{};
+    try {
+      final parsed = jsonDecode(stored) as Map<String, dynamic>;
+      return parsed.map((k, v) => MapEntry(k, (v as num).toDouble()));
+    } catch (_) {
+      return <String, double>{};
+    }
+  }
+
+  static double getFeedScroll(String key) {
+    return _feedScrollAll()[key] ?? 0;
+  }
+
+  static void setFeedScroll(String key, double offset) {
+    final all = _feedScrollAll();
+    if (offset <= 1) {
+      all.remove(key);
+    } else {
+      all[key] = offset;
+    }
+    sp.setString(_feedScrollKey, jsonEncode(all));
+  }
+
   static String getErrorLog() {
     return sp.getString(StoreKeys.ERROR_LOG) ?? "";
   }
-
   static void setErrorLog(String value) {
     sp.setString(StoreKeys.ERROR_LOG, value);
   }

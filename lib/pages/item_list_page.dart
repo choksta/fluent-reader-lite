@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fluent_reader_lite/components/reader_page_scaffold.dart';
 import 'package:fluent_reader_lite/components/reader_bar.dart';
 import 'package:fluent_reader_lite/components/article_item.dart';
@@ -16,6 +18,7 @@ import 'package:fluent_reader_lite/models/sources_model.dart';
 import 'package:fluent_reader_lite/pages/article_page.dart';
 import 'package:fluent_reader_lite/pages/settings/text_editor_page.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
+import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart' hide Badge;
 import 'package:provider/provider.dart';
@@ -35,15 +38,91 @@ class ItemListPage extends StatefulWidget {
 
 class _ItemListPageState extends State<ItemListPage> {
   DateTime? lastLoadedMore;
+  final ScrollController _scrollController = ScrollController();
+  String? _scrollKey;
+  RSSFeed? _feedRef;
+  bool _restoring = false;
+  bool _restored = false;
+  Timer? _saveTimer;
 
   void _onScrollTop() {
     var expectedCanPop = widget.scrollTopNotifier.index == 1;
     if (expectedCanPop == Navigator.of(context).canPop()) {
-      PrimaryScrollController.of(context).animateTo(
-        0,
-        curve: Curves.easeOut,
-        duration: const Duration(milliseconds: 300),
-      );
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          0,
+          curve: Curves.easeOut,
+          duration: const Duration(milliseconds: 300),
+        );
+      }
+    }
+  }
+
+  /// Stable key for the current feed ("all" or the sorted source ids).
+  String _computeScrollKey() {
+    final feed = getFeed();
+    if (feed == null) return "all";
+    final sids = feed.sids!;
+    if (sids.isEmpty) return "all";
+    final sorted = sids.toList()..sort();
+    return sorted.join(",");
+  }
+
+  void _saveScroll() {
+    if (_restoring || _scrollKey == null) return;
+    if (!_scrollController.hasClients) return;
+    Store.setFeedScroll(_scrollKey!, _scrollController.offset);
+  }
+
+  // Throttle persistence: writing SharedPreferences on every scroll tick would
+  // jank badly, so save at most once per ~500ms while scrolling.
+  void _scheduleSave() {
+    if (_restoring || _scrollKey == null) return;
+    if (_saveTimer?.isActive ?? false) return;
+    _saveTimer = Timer(const Duration(milliseconds: 500), _saveScroll);
+  }
+
+  /// Restore the saved offset. Loads more pages first when the saved position
+  /// is deeper than the first page, so jumpTo can actually reach it.
+  Future<void> _restoreScroll() async {
+    if (_restored || _scrollKey == null) return;
+    _restored = true;
+    final target = Store.getFeedScroll(_scrollKey!);
+    if (target <= 0) return;
+    final feed = _feedRef;
+    if (feed == null) return;
+
+    _restoring = true;
+    try {
+      // Grow the list until the target offset is reachable (or all loaded).
+      var guard = 0;
+      while (mounted &&
+          _scrollController.hasClients &&
+          !feed.allLoaded &&
+          _scrollController.position.maxScrollExtent < target &&
+          guard < 40) {
+        final before = feed.iids.length;
+        await feed.loadMore();
+        await WidgetsBinding.instance.endOfFrame;
+        guard++;
+        if (feed.iids.length == before) break; // no progress
+      }
+      if (!mounted || !_scrollController.hasClients) return;
+      final max = _scrollController.position.maxScrollExtent;
+      _scrollController.jumpTo(target.clamp(0.0, max));
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _feedRef = getFeed();
+    final key = _computeScrollKey();
+    if (key != _scrollKey) {
+      _scrollKey = key;
+      _restored = false;
     }
   }
 
@@ -51,11 +130,16 @@ class _ItemListPageState extends State<ItemListPage> {
   void initState() {
     super.initState();
     widget.scrollTopNotifier.addListener(_onScrollTop);
+    _scrollController.addListener(_scheduleSave);
   }
 
   @override
   void dispose() {
     widget.scrollTopNotifier.removeListener(_onScrollTop);
+    _saveTimer?.cancel();
+    _saveScroll();
+    _scrollController.removeListener(_scheduleSave);
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -438,6 +522,10 @@ class _ItemListPageState extends State<ItemListPage> {
     final subscriptionList = Consumer<FeedsModel>(
       builder: (context, feedsModel, child) {
         var feed = getFeed()!;
+        // Restore the saved scroll position once the first page is loaded.
+        if (feed.initialized && !_restored && _scrollKey != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _restoreScroll());
+        }
         return ValueListenableBuilder<ArticleSelection?>(
           valueListenable: ArticlePage.selection,
           builder: (context, selection, child) {
@@ -501,6 +589,7 @@ class _ItemListPageState extends State<ItemListPage> {
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: ReaderListScrollbar(
+        controller: _scrollController,
         topInset: navigationBar.persistentHeight(context),
         slivers: [
           navigationBar,

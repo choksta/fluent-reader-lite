@@ -119,9 +119,17 @@ class ReaderBarUnderlap extends StatelessWidget {
 /// The pinned header's inset applies only to the scrollbar, keeping list
 /// positions, scroll range and viewport dimensions unchanged.
 class ReaderListScrollbar extends StatelessWidget {
-  const ReaderListScrollbar({super.key, required this.slivers, this.topInset});
+  const ReaderListScrollbar({
+    super.key,
+    required this.slivers,
+    this.topInset,
+    this.controller,
+  });
 
   final List<Widget> slivers;
+
+  /// Optional controller so callers can save/restore the scroll offset.
+  final ScrollController? controller;
 
   /// Height covered by the pinned navigation bar, including the status area.
   final double? topInset;
@@ -205,6 +213,7 @@ class ReaderListScrollbar extends StatelessWidget {
                       child: ReaderBarUnderlap(
                         insets: EdgeInsets.only(bottom: bottom),
                         child: CustomScrollView(
+                          controller: controller,
                           slivers: [
                             ...slivers,
                             if (bottom > 0)
