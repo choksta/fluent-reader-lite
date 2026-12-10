@@ -42,6 +42,7 @@ class ItemsModel with ChangeNotifier {
   Future<void> updateItem(String? iid, 
     {Batch? batch, bool? read, bool? starred, local = false}) async {
     Map<String, dynamic> updateMap = Map();
+    if (read == null && starred == null) return;
     if (_items.containsKey(iid)) {
       final item = _items[iid]!.clone();
       if (read != null) {

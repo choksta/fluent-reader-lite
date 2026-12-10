@@ -1,6 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:fluent_reader_lite/components/glass_tab_bar.dart';
 import 'package:kyant_glass/kyant_glass.dart';
 
 import 'ios_bar_layout.dart';

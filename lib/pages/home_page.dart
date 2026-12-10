@@ -58,7 +58,7 @@ class _HomePageState extends State<HomePage>
   late StreamSubscription _uriSub;
 
   void _uriStreamListener(Uri? uri) {
-    if (uri == null) return;
+    if (uri == null || !mounted) return;
     if (uri.host == "import") {
       if (Global.syncModel!.hasService) {
         showCupertinoDialog(

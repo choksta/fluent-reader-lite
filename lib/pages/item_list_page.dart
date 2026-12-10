@@ -61,7 +61,6 @@ class _ItemListPageState extends State<ItemListPage> {
   /// Stable key for the current feed ("all" or the sorted source ids).
   String _computeScrollKey() {
     final feed = getFeed();
-    if (feed == null) return "all";
     final sids = feed.sids!;
     if (sids.isEmpty) return "all";
     final sorted = sids.toList()..sort();
@@ -143,16 +142,20 @@ class _ItemListPageState extends State<ItemListPage> {
     super.dispose();
   }
 
-  RSSFeed? getFeed() {
-    return ModalRoute.of(context)!.settings.arguments != null
-        ? Global.feedsModel!.source
+  RSSFeed getFeed() {
+    // A source route can outlive its source (deleted or not yet initialised).
+    // Falling back to `all` keeps the list renderable instead of returning null
+    // into a caller that immediately dereferences it.
+    final source = Global.feedsModel!.source;
+    return ModalRoute.of(context)!.settings.arguments != null && source != null
+        ? source
         : Global.feedsModel!.all;
   }
 
   bool _onScroll(ScrollNotification scrollInfo) {
     var feed = getFeed();
     if (!ModalRoute.of(context)!.isCurrent ||
-        !feed!.initialized ||
+        !feed.initialized ||
         feed.loading ||
         feed.allLoaded) {
       return true;
@@ -170,7 +173,7 @@ class _ItemListPageState extends State<ItemListPage> {
   void _openMarkAllModal() {
     showResponsiveActionSheet(
       context: context,
-      builder: (context) => MarkAllActionSheet(getFeed()!.effectiveSourceIds),
+      builder: (context) => MarkAllActionSheet(getFeed().effectiveSourceIds),
     );
   }
 
@@ -183,7 +186,7 @@ class _ItemListPageState extends State<ItemListPage> {
     showResponsiveActionSheet(
       context: context,
       builder: (context) {
-        final feed = getFeed()!;
+        final feed = getFeed();
         final sheet = CupertinoActionSheet(
           title: Text(S.of(context).filter),
           actions: [
@@ -294,14 +297,14 @@ class _ItemListPageState extends State<ItemListPage> {
           S.of(context).editKeyword,
           (v) => v.trim().length > 0,
           saveText: S.of(context).search,
-          initialValue: getFeed()!.search,
+          initialValue: getFeed().search,
           navigationBarColor: CupertinoColors.systemBackground,
           autocorrect: true,
         ),
       ),
     );
     if (keyword == null) return;
-    getFeed()!.performSearch(keyword);
+    getFeed().performSearch(keyword);
     _onScrollTop();
   }
 
@@ -365,7 +368,7 @@ class _ItemListPageState extends State<ItemListPage> {
               onPressed: () {
                 Navigator.of(context, rootNavigator: true).pop();
                 Global.itemsModel!.markAllRead(
-                  getFeed()!.effectiveSourceIds,
+                  getFeed().effectiveSourceIds,
                   date: item.date,
                   before: false,
                 );
@@ -383,7 +386,7 @@ class _ItemListPageState extends State<ItemListPage> {
               onPressed: () {
                 Navigator.of(context, rootNavigator: true).pop();
                 Global.itemsModel!.markAllRead(
-                  getFeed()!.effectiveSourceIds,
+                  getFeed().effectiveSourceIds,
                   date: item.date,
                 );
               },
@@ -429,7 +432,7 @@ class _ItemListPageState extends State<ItemListPage> {
   Widget _titleFromFilter() => Consumer<FeedsModel>(
     builder: (context, feedsModel, child) {
       String text;
-      switch (getFeed()!.filterType) {
+      switch (getFeed().filterType) {
         case FilterType.Unread:
           text = S.of(context).unread;
           break;
@@ -466,7 +469,7 @@ class _ItemListPageState extends State<ItemListPage> {
           builder: (context, sourcesModel, child) {
             var sources = sourcesModel
                 .getSources()
-                .where((source) => getFeed()!.includesSource(source.id));
+                .where((source) => getFeed().includesSource(source.id));
             var count = sources.fold(0, (dynamic c, s) => c + s.unreadCount);
             if (count > 0) {
               return Padding(
@@ -501,7 +504,7 @@ class _ItemListPageState extends State<ItemListPage> {
             ),
             Consumer<FeedsModel>(
               builder: (context, feedsModel, child) {
-                var feed = getFeed()!;
+                var feed = getFeed();
                 return CupertinoButton(
                   padding: EdgeInsets.zero,
                   child: Icon(
@@ -521,7 +524,7 @@ class _ItemListPageState extends State<ItemListPage> {
     );
     final subscriptionList = Consumer<FeedsModel>(
       builder: (context, feedsModel, child) {
-        var feed = getFeed()!;
+        var feed = getFeed();
         // Restore the saved scroll position once the first page is loaded.
         if (feed.initialized && !_restored && _scrollKey != null) {
           WidgetsBinding.instance.addPostFrameCallback((_) => _restoreScroll());
@@ -572,7 +575,7 @@ class _ItemListPageState extends State<ItemListPage> {
     );
     final loadMoreIndicator = Consumer<FeedsModel>(
       builder: (context, feedsModel, child) {
-        var feed = getFeed()!;
+        var feed = getFeed();
         return SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: 20),

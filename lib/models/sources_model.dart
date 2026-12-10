@@ -123,8 +123,8 @@ class SourcesModel with ChangeNotifier {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
-    notifyListeners();
     await batch.commit(noResult: true);
+    notifyListeners();
   }
 
   Future<void> updateSources() async {

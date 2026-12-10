@@ -71,7 +71,9 @@ class ArticlePageState extends State<ArticlePage> {
 
   void _setFeed(bool isSource) {
     isSourceFeed = isSource;
-    _feed = isSource ? Global.feedsModel!.source! : Global.feedsModel!.all;
+    _feed = isSource
+        ? (Global.feedsModel!.source ?? Global.feedsModel!.all)
+        : Global.feedsModel!.all;
   }
 
   void loadNewItem(String? id, {bool? isSource}) {
@@ -175,8 +177,9 @@ class ArticlePageState extends State<ArticlePage> {
       }
     } else if (message.startsWith('pos:')) {
       final fraction = double.tryParse(message.substring(4));
-      if (fraction != null && iid != null) {
-        Store.setReadPosition(iid!, fraction);
+      final currentIid = iid;
+      if (fraction != null && currentIid != null) {
+        Store.setReadPosition(currentIid, fraction);
       }
     } else if (message == 'swipe:next') {
       _goNext();
@@ -312,7 +315,7 @@ class ArticlePageState extends State<ArticlePage> {
       if (!mounted || currId != requestId) return;
       final creator = item.creator;
       var h =
-          '<p id="source">${htmlEscape.convert(source!.name)}'
+          '<p id="source">${htmlEscape.convert(source?.name ?? '')}'
           '${creator != null && creator.isNotEmpty ? ' / ' + htmlEscape.convert(creator) : ''}</p>';
       h += '<p id="title">${htmlEscape.convert(item.title)}</p>';
       h +=
@@ -368,7 +371,7 @@ class ArticlePageState extends State<ArticlePage> {
 
   void _setOpenTarget(RSSSource? source, {SourceOpenTarget? target}) {
     setState(() {
-      _target = target ?? source!.openTarget;
+      _target = target ?? source?.openTarget ?? SourceOpenTarget.Local;
     });
   }
 
@@ -433,7 +436,7 @@ class ArticlePageState extends State<ArticlePage> {
         var item = tuple.item1;
         var source = tuple.item2;
         if (_target == null) {
-          _target = source!.openTarget;
+          _target = source?.openTarget ?? SourceOpenTarget.Local;
           _loadOpenTarget(item, source);
         }
         final body = SafeArea(

@@ -23,14 +23,19 @@ class SyncModel with ChangeNotifier {
     if (syncing || Global.service == null) return;
     syncing = true;
     notifyListeners();
-    var sids = Global.sourcesModel!.getSources()
-      .map((s) => s.id)
-      .toList();
-    await Global.sourcesModel!.removeSources(sids);
-    Global.service!.remove();
-    hasService = false;
-    syncing = false;
-    notifyListeners();
+    try {
+      var sids = Global.sourcesModel!.getSources().map((s) => s.id).toList();
+      await Global.sourcesModel!.removeSources(sids);
+      Global.service!.remove();
+      hasService = false;
+    } catch (exp) {
+      Store.setErrorLog("remove service: $exp");
+    } finally {
+      // Without this, a failure halfway through left syncing=true forever and
+      // blocked every later sync / refresh.
+      syncing = false;
+      notifyListeners();
+    }
   }
 
   bool get lastSyncSuccess => _lastSyncSuccess;
