@@ -4,7 +4,7 @@
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <!-- Show a splash screen on the activity. Automatically removed when
              Flutter draws its first frame -->
-        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
         <!-- Match the runtime edge-to-edge state so the splash screen does not
              flash opaque system bars for a frame before Flutter takes over. -->
         <item name="android:statusBarColor">@android:color/transparent</item>
@@ -20,7 +20,10 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="Theme.MaterialComponents.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+        <!-- Transparent so edge-to-edge content (and the gesture-bar area)
+             shows through instead of a filled strip under the UI. The
+             launch_background handles the pre-first-frame period. -->
+        <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:webViewStyle">@style/ArticleWebView</item>
         <!-- Edge-to-edge. Android 15+ ignores Window.setNavigationBarColor, so
              the theme value is what the compositor actually reads. Leaving it at
