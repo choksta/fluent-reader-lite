@@ -231,7 +231,14 @@ class _HomePageState extends State<HomePage>
             },
             child: NotificationListener<ScrollEndNotification>(
               // Settle to fully shown/hidden once the gesture ends.
-              onNotification: (_) {
+              onNotification: (n) {
+                // At the top the bar must stay visible: an overscroll bounce
+                // back down used to hide it even though the list returned to
+                // the top, so pin it shown whenever scroll position is ~0.
+                if (n.metrics.pixels <= 1) {
+                  _barHide.value = 0;
+                  return false;
+                }
                 _barHide.value = _barHide.value > 35 ? 70.0 : 0.0;
                 return false;
               },

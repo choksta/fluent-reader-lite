@@ -92,39 +92,10 @@ class GlassCapsuleTabBar extends StatelessWidget {
                 width: width,
                 height: _height,
                 child: DecoratedBox(
-                  // The library fixes its own shadow at 5% black, which is not
-                  // enough to lift the capsule off a bright page. These layers
-                  // are the standard glass recipe: a wide soft ambient shadow,
-                  // a tight contact shadow that anchors the edge, and a 1px rim
-                  // that catches light along the top of the curve.
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: dark
-                          ? const Color(0x33FFFFFF)
-                          : const Color(0xB3FFFFFF),
-                      width: 1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: CupertinoColors.black.withValues(
-                          alpha: dark ? .48 : .16,
-                        ),
-                        blurRadius: 22,
-                        offset: const Offset(0, 8),
-                        // Negative spread pulls the shadow back under the
-                        // capsule; a wide one smeared grey into the gesture bar.
-                        spreadRadius: -8,
-                      ),
-                      BoxShadow(
-                        color: CupertinoColors.black.withValues(
-                          alpha: dark ? .26 : .05,
-                        ),
-                        blurRadius: 3,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
+                  // The library already paints its own rim, highlight and
+                  // shadow. An extra solid-white border here muddied the edge
+                  // and made the glass look dirty, so keep only the radius.
+                  decoration: BoxDecoration(borderRadius: radius),
                   child: LiquidBottomTabs(
                     tabs: [
                       for (final item in items)
