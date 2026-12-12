@@ -55,8 +55,11 @@ class RSSFeed {
       where.add("starred = 1");
     }
     if (search != "") {
+      // Full-text across title, snippet and body — mature readers (Fluent
+      // Reader, Readwise) all search content, not just the preview line.
       where.add(
-        "(UPPER(title) LIKE ? ESCAPE '\\' OR UPPER(snippet) LIKE ? ESCAPE '\\')",
+        "(UPPER(title) LIKE ? ESCAPE '\\' OR UPPER(snippet) LIKE ? ESCAPE '\\' "
+        "OR UPPER(content) LIKE ? ESCAPE '\\')",
       );
       // Escape LIKE wildcards so a literal % or _ in the query matches itself
       // instead of acting as a wildcard.
@@ -66,6 +69,7 @@ class RSSFeed {
           .replaceAll("%", "\\%")
           .replaceAll("_", "\\_");
       var keyword = "%$escaped%";
+      whereArgs.add(keyword);
       whereArgs.add(keyword);
       whereArgs.add(keyword);
     }
@@ -80,6 +84,7 @@ class RSSFeed {
       var keyword = search.toUpperCase();
       if (item.title.toUpperCase().contains(keyword)) return true;
       if (item.snippet.toUpperCase().contains(keyword)) return true;
+      if (item.content.toUpperCase().contains(keyword)) return true;
       return false;
     }
     return true;
