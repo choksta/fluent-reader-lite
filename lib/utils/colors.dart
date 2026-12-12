@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
 class MyColors {
@@ -27,5 +28,6 @@ class MyColors {
     darkColor: Colors.white70,
   );
 
-  static const indicatorOrange = Color.fromRGBO(255, 170, 68, 1);
+  /// Alias kept for compatibility; the value lives in AppColors.
+  static const indicatorOrange = AppColors.indicator;
 }

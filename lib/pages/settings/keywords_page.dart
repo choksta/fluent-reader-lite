@@ -7,6 +7,7 @@ import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/keyword_filter.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 /// Manage the keyword blocklist. Matching new items are marked read at ingest;
@@ -85,7 +86,7 @@ class _KeywordsPageState extends State<KeywordsPage> {
             child: Text(
               S.of(context).blockKeywordsHint,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: AppText.subtitle,
                 color: CupertinoColors.secondaryLabel.resolveFrom(context),
               ),
             ),

@@ -17,6 +17,7 @@ import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart' hide Badge;
 import 'package:flutter/services.dart';
@@ -47,7 +48,7 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
       PrimaryScrollController.of(context).animateTo(
         0,
         curve: Curves.easeOut,
-        duration: const Duration(milliseconds: 300),
+        duration: AppMotion.slide,
       );
     }
   }
@@ -156,7 +157,7 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
       child: Container(
         padding: EdgeInsets.all(16),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           child: Container(
             padding: EdgeInsets.all(12),
             color: CupertinoColors.secondarySystemBackground.resolveFrom(
@@ -324,7 +325,7 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
       },
     );
     final syncStyle = TextStyle(
-      fontSize: 14,
+      fontSize: AppText.body,
       color: CupertinoColors.tertiaryLabel.resolveFrom(context),
     );
     final syncInfo = Consumer<SyncModel>(

@@ -22,6 +22,7 @@ import 'package:fluent_reader_lite/pages/settings/sources_page.dart';
 import 'package:fluent_reader_lite/pages/settings_page.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -147,7 +148,7 @@ class MyApp extends StatelessWidget {
               return Locale("en");
           },
           theme: CupertinoThemeData(
-            primaryColor: CupertinoColors.systemBlue,
+            primaryColor: AppColors.accent,
             brightness: globalModel.getBrightness(),
           ),
           routes: {
@@ -155,7 +156,7 @@ class MyApp extends StatelessWidget {
               body: CupertinoTheme(
                 // For fixing the bug with modal_bottom_sheet overriding primary color
                 data: CupertinoTheme.of(context)
-                    .copyWith(primaryColor: CupertinoColors.activeBlue),
+                    .copyWith(primaryColor: AppColors.accent),
                 child: HomePage(),
               ),
             ),

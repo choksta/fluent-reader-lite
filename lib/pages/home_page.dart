@@ -14,6 +14,7 @@ import 'package:fluent_reader_lite/pages/subscription_list_page.dart';
 import 'package:fluent_reader_lite/pages/tablet_base_page.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -105,11 +106,11 @@ class _HomePageState extends State<HomePage>
     _listReveal = AnimationController(
       vsync: this,
       value: _focusMode ? 1 : 0,
-      duration: const Duration(milliseconds: 250),
+      duration: AppMotion.reveal,
     );
     _barSnap = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: AppMotion.settle,
     );
     _barSnap.addListener(() {
       // Keep the notifier in sync with the settle animation each frame.
@@ -131,7 +132,7 @@ class _HomePageState extends State<HomePage>
     _barSnap.animateTo(
       target,
       curve: Curves.easeOutCubic,
-      duration: const Duration(milliseconds: 240),
+      duration: AppMotion.settle,
     );
   }
 

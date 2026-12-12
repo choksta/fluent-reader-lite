@@ -4,6 +4,7 @@ import 'package:fluent_reader_lite/components/reader_page_scaffold.dart';
 import 'package:fluent_reader_lite/components/reader_bar.dart';
 import 'package:fluent_reader_lite/components/article_item.dart';
 import 'package:fluent_reader_lite/components/badge.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:fluent_reader_lite/components/mark_all_action_sheet.dart';
 import 'package:fluent_reader_lite/components/my_action_sheet_action.dart';
 import 'package:fluent_reader_lite/components/responsive_action_sheet.dart';
@@ -52,7 +53,7 @@ class _ItemListPageState extends State<ItemListPage> {
         _scrollController.animateTo(
           0,
           curve: Curves.easeOut,
-          duration: const Duration(milliseconds: 300),
+          duration: AppMotion.slide,
         );
       }
     }
@@ -92,6 +93,7 @@ class _ItemListPageState extends State<ItemListPage> {
     if (feed == null) return;
 
     _restoring = true;
+    widget.scrollTopNotifier.restoring = true;
     try {
       // Grow the list until the target offset is reachable (or all loaded).
       var guard = 0;
@@ -111,6 +113,7 @@ class _ItemListPageState extends State<ItemListPage> {
       _scrollController.jumpTo(target.clamp(0.0, max));
     } finally {
       _restoring = false;
+      widget.scrollTopNotifier.restoring = false;
     }
   }
 
@@ -474,7 +477,7 @@ class _ItemListPageState extends State<ItemListPage> {
             if (count > 0) {
               return Padding(
                 padding: EdgeInsets.only(left: 4),
-                child: Badge(count, color: CupertinoColors.systemBlue),
+                child: Badge(count, color: AppColors.accent),
               );
             }
             return Container();

@@ -7,6 +7,7 @@ import 'package:fluent_reader_lite/pages/settings/sources_page.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -36,7 +37,7 @@ class SetupPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final welcomeStyle = TextStyle(
       color: CupertinoColors.label.resolveFrom(context),
-      fontSize: 24,
+      fontSize: AppText.hero,
       fontWeight: FontWeight.bold,
       fontVariations: wghtVariations(700),
       height: 1.5,

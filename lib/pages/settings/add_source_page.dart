@@ -7,6 +7,7 @@ import 'package:fluent_reader_lite/pages/settings/text_editor_page.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/utils.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 /// Add a local RSS/Atom source. RSSHub routes are ordinary URLs and work here.
@@ -156,7 +157,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
           child: Text(
             S.of(context).localRssHint,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: AppText.subtitle,
               color: CupertinoColors.secondaryLabel.resolveFrom(context),
             ),
           ),

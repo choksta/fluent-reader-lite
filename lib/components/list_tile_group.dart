@@ -1,5 +1,6 @@
 import 'package:fluent_reader_lite/components/my_list_tile.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tuple/tuple.dart';
@@ -27,7 +28,7 @@ class ListTileGroup extends StatelessWidget {
   final String? title;
 
   static const _titleStyle = TextStyle(
-    fontSize: 12,
+    fontSize: AppText.caption,
     color: CupertinoColors.systemGrey,
   );
 

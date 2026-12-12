@@ -10,6 +10,7 @@ import 'package:fluent_reader_lite/pages/article_page.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -159,11 +160,11 @@ class _ArticleItemState extends State<ArticleItem> {
   @override
   Widget build(BuildContext context) {
     final _descStyle = TextStyle(
-      fontSize: 12,
+      fontSize: AppText.caption,
       color: CupertinoColors.secondaryLabel.resolveFrom(context),
     );
     final _titleStyle = TextStyle(
-      fontSize: 16,
+      fontSize: AppText.title,
       fontWeight: FontWeight.w600,
       fontVariations: wghtVariations(600),
       color: Global.feedsModel!.dimRead && widget.item.hasRead
@@ -171,7 +172,7 @@ class _ArticleItemState extends State<ArticleItem> {
           : CupertinoColors.label.resolveFrom(context),
     );
     final _snippetStyle = TextStyle(
-      fontSize: 16,
+      fontSize: AppText.title,
       color: CupertinoColors.secondaryLabel.resolveFrom(context),
     );
     final infoLine = Padding(
@@ -269,7 +270,7 @@ class _ArticleItemState extends State<ArticleItem> {
                                 Padding(
                                   padding: EdgeInsets.only(left: 4),
                                   child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
+                                    borderRadius: BorderRadius.circular(AppRadius.sm),
                                     child: CachedImage(
                                       imageUrl: widget.item.thumb!,
                                       width: 64,

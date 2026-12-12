@@ -1,4 +1,5 @@
 import 'package:fluent_reader_lite/utils/colors.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,7 +37,7 @@ class _MyListTileState extends State<MyListTile> {
   @override
   Widget build(BuildContext context) {
     final _titleStyle = TextStyle(
-      fontSize: 16,
+      fontSize: AppText.title,
       color: CupertinoColors.label.resolveFrom(context),
     );
     final leftPart = Flexible(child: Row(
@@ -54,7 +55,7 @@ class _MyListTileState extends State<MyListTile> {
       ],
     ));
     final _labelStyle = TextStyle(
-      fontSize: 16,
+      fontSize: AppText.title,
       color: CupertinoColors.secondaryLabel.resolveFrom(context),
     );
     final rightPart = Row(

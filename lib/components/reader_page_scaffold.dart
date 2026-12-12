@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 
@@ -235,7 +236,7 @@ class _CornerHeaderDelegate extends SliverPersistentHeaderDelegate {
                             ignoring: !showLargeTitle,
                             child: AnimatedOpacity(
                               opacity: showLargeTitle ? 1 : 0,
-                              duration: const Duration(milliseconds: 150),
+                              duration: AppMotion.quick,
                               child: Semantics(
                                 header: true,
                                 child: MediaQuery.withClampedTextScaling(

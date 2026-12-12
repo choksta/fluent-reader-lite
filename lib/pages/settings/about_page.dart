@@ -7,6 +7,7 @@ import 'package:fluent_reader_lite/generated/l10n.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
 import 'package:fluent_reader_lite/utils/utils.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 class AboutPage extends StatelessWidget {
@@ -16,19 +17,19 @@ class AboutPage extends StatelessWidget {
         ModalRoute.of(context)!.settings.arguments as String? ?? "1.0.0";
     final nameStyle = TextStyle(
       color: CupertinoColors.label.resolveFrom(context),
-      fontSize: 18,
+      fontSize: AppText.section,
       fontWeight: FontWeight.bold,
       fontVariations: wghtVariations(700),
       height: 1.5,
     );
     final versionStyle = TextStyle(
       color: CupertinoColors.label.resolveFrom(context),
-      fontSize: 14,
+      fontSize: AppText.body,
       height: 1.5,
     );
     final copyrightStyle = TextStyle(
       color: CupertinoColors.secondaryLabel.resolveFrom(context),
-      fontSize: 12,
+      fontSize: AppText.caption,
       height: 2,
     );
 

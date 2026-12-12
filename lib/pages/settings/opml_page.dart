@@ -7,6 +7,7 @@ import 'package:fluent_reader_lite/generated/l10n.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/opml.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -108,7 +109,7 @@ class _OpmlPageState extends State<OpmlPage> {
           child: Text(
             S.of(context).opmlHint,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: AppText.subtitle,
               color: CupertinoColors.secondaryLabel.resolveFrom(context),
             ),
           ),
@@ -159,7 +160,7 @@ class _OpmlPastePageState extends State<_OpmlPastePage> {
           expands: true,
           textAlignVertical: TextAlignVertical.top,
           autofocus: true,
-          style: TextStyle(fontSize: 13),
+          style: TextStyle(fontSize: AppText.subtitle),
           decoration: InputDecoration(
             hintText: '<?xml version="1.0"?><opml>...</opml>',
             border: OutlineInputBorder(),

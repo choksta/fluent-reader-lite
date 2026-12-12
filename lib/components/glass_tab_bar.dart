@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:kyant_glass/kyant_glass.dart';
@@ -46,7 +47,7 @@ class GlassCapsuleTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final accent = CupertinoColors.activeBlue.resolveFrom(context);
+    final accent = AppColors.accent.resolveFrom(context);
     final foreground = dark
         ? CupertinoColors.white.withValues(alpha: .58)
         : CupertinoColors.black.withValues(alpha: .52);
@@ -105,7 +106,7 @@ class GlassCapsuleTabBar extends StatelessWidget {
                     onChanged: onSelected,
                     width: width,
                     height: _height,
-                    fontSize: 11,
+                    fontSize: AppText.capsuleLabel,
                     contentSpacing: 3,
                     tint: tint,
                     accent: accent,

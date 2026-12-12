@@ -6,6 +6,7 @@ import 'package:fluent_reader_lite/components/time_text.dart';
 import 'package:fluent_reader_lite/models/source.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart' hide Badge;
 import 'package:flutter/services.dart';
@@ -52,17 +53,17 @@ class _SubscriptionItemState extends State<SubscriptionItem> {
   @override
   Widget build(BuildContext context) {
     final _titleStyle = TextStyle(
-      fontSize: 16,
+      fontSize: AppText.title,
       color: CupertinoColors.label.resolveFrom(context),
       fontWeight: FontWeight.bold,
       fontVariations: wghtVariations(700),
     );
     final _descStyle = TextStyle(
-      fontSize: 16,
+      fontSize: AppText.title,
       color: CupertinoColors.secondaryLabel.resolveFrom(context),
     );
     final _timeStyle = TextStyle(
-      fontSize: 14,
+      fontSize: AppText.body,
       color: CupertinoColors.secondaryLabel.resolveFrom(context),
     );
     final topLine = Row(
