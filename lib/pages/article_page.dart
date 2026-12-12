@@ -315,19 +315,30 @@ class ArticlePageState extends State<ArticlePage> {
     _pagePaddingInjected = true;
     final p = MediaQuery.paddingOf(context);
     final top = (p.top + kMinInteractiveDimensionCupertino).toInt();
-    final toolbarHeight = Global.isTablet(context) ? 50.0 : 44.0;
-    final bottom =
-        ((readerBarBlurEnabled ? toolbarHeight : 0) + p.bottom).toInt();
+    final toolbarHeight = (Global.isTablet(context) ? 50.0 : 44.0).toInt();
+    final bottom = readerBarBlurEnabled ? toolbarHeight + p.bottom.toInt() : 0;
     _controller?.runJavaScript(
-      '(function(){function apply(){'
+      '(function(){function pad(){'
       'var b=document.body;if(!b)return false;'
       // Only pad body: padding on both html and body nests and doubles the
       // gap. This single pad equals just the floating bar height.
       'b.style.setProperty("padding-top","${top}px","important");'
       'b.style.setProperty("padding-bottom","${bottom}px","important");'
       'return true;}'
-      'if(apply())return;'
-      'var n=0,t=setInterval(function(){if(apply()||++n>50)clearInterval(t)},50);})();',
+      'var n=0,t=setInterval(function(){if(pad()||++n>50)clearInterval(t)},50);'
+      // Publisher pages pin their own bars (comment/compose/back-to-top) with
+      // position:fixed at the bottom. Body padding cannot move those — shift
+      // them up by the toolbar height so they clear our bar without shrinking
+      // the WebView viewport (which produced a large empty gap). Repeat a few
+      // times because those bars mount asynchronously after page load.
+      'function shift(){var all=document.querySelectorAll("body *");'
+      'for(var i=0;i<all.length;i++){var e=all[i];'
+      'if(e.getAttribute("data-bar-shifted"))continue;'
+      'var cs=window.getComputedStyle(e);'
+      'if(cs.position==="fixed"&&parseFloat(cs.bottom)<=1){'
+      'e.style.setProperty("transform","translateY(-${toolbarHeight}px)","important");'
+      'e.setAttribute("data-bar-shifted","1");}}}'
+      'var m=0,u=setInterval(function(){shift();if(++m>20)clearInterval(u)},100);})();',
     );
   }
 
