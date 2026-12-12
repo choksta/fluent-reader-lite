@@ -49,6 +49,11 @@ class _HomePageState extends State<HomePage>
   final _scrollTopNotifier = ScrollTopNotifier();
   /// How far the floating bar is slid off-screen while scrolling.
   final _barHide = ValueNotifier<double>(0);
+  /// Drives the settle animation when a drag ends, so the bar eases to its
+  /// snapped position instead of jumping. Value is normalized 0..1 and mapped
+  /// onto [barHideExtent].
+  late final AnimationController _barSnap;
+  static const double barHideExtent = 70;
   bool _syncing = false;
   DateTime? _syncEndedAt;
   final _controller = CupertinoTabController();
@@ -102,9 +107,32 @@ class _HomePageState extends State<HomePage>
       value: _focusMode ? 1 : 0,
       duration: const Duration(milliseconds: 250),
     );
+    _barSnap = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    );
+    _barSnap.addListener(() {
+      // Keep the notifier in sync with the settle animation each frame.
+      _barHide.value = _barSnap.value * barHideExtent;
+    });
     final appLinks = AppLinks();
     _uriSub = appLinks.uriLinkStream.listen(_uriStreamListener);
     Global.syncModel?.addListener(_onSyncChanged);
+  }
+
+  /// Ease the bar to a snapped position (0 = shown, 1 = hidden). During a drag
+  /// the finger drives [_barHide] directly; on release this animates the rest
+  /// of the way so it never jumps. Mirrors the interpolator-backed settle of
+  /// mature bottom bars.
+  void _snapBar(double hide) {
+    final target = (hide / barHideExtent).clamp(0.0, 1.0);
+    // Start from wherever the finger left it, then animate to the target.
+    _barSnap.value = (_barHide.value / barHideExtent).clamp(0.0, 1.0);
+    _barSnap.animateTo(
+      target,
+      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 240),
+    );
   }
 
   void _onSyncChanged() {
@@ -113,7 +141,7 @@ class _HomePageState extends State<HomePage>
       // Pull-to-refresh pulls the list past its edge and then springs back;
       // those scroll deltas are not a real "scroll down" gesture.
       _syncEndedAt = DateTime.now();
-      _barHide.value = 0;
+      _snapBar(0);
     }
     _syncing = syncing;
   }
@@ -123,6 +151,7 @@ class _HomePageState extends State<HomePage>
     _uriSub.cancel();
     Global.syncModel?.removeListener(_onSyncChanged);
     _listReveal.dispose();
+    _barSnap.dispose();
     _scrollTopNotifier.dispose();
     _barHide.dispose();
     _controller.dispose();
@@ -225,7 +254,15 @@ class _HomePageState extends State<HomePage>
               }
               final delta = n.scrollDelta ?? 0;
               if (delta != 0) {
-                _barHide.value = (_barHide.value + delta).clamp(0, 70);
+                // Finger drives the bar directly. Stop any in-flight settle
+                // and keep the animation controller in sync so the next snap
+                // starts from the exact position the finger left.
+                _barSnap.stop();
+                final next = (_barHide.value + delta)
+                    .clamp(0.0, barHideExtent)
+                    .toDouble();
+                _barHide.value = next;
+                _barSnap.value = next / barHideExtent;
               }
               return false;
             },
@@ -236,10 +273,12 @@ class _HomePageState extends State<HomePage>
                 // back down used to hide it even though the list returned to
                 // the top, so pin it shown whenever scroll position is ~0.
                 if (n.metrics.pixels <= 1) {
-                  _barHide.value = 0;
+                  _snapBar(0);
                   return false;
                 }
-                _barHide.value = _barHide.value > 35 ? 70.0 : 0.0;
+                _snapBar(_barHide.value > barHideExtent / 2
+                    ? barHideExtent
+                    : 0);
                 return false;
               },
               // Let list content paint all the way to the physical bottom so
@@ -307,7 +346,7 @@ class _HomePageState extends State<HomePage>
           builder: (context, _) => GlassCapsuleTabBar(
             selectedIndex: _controller.index,
             onSelected: (i) {
-              _barHide.value = 0;
+              _snapBar(0);
               if (i == _controller.index) {
                 _scrollTopNotifier.onTap(i);
               } else {
