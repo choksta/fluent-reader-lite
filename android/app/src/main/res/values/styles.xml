@@ -4,9 +4,9 @@
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <!-- Show a splash screen on the activity. Automatically removed when
              Flutter draws its first frame -->
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <!-- Match the runtime edge-to-edge state so the splash screen does not
-             flash opaque system bars for a frame before Flutter takes over. -->
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <!-- Keep the splash's system bars transparent so no opaque bars flash
+             before Flutter takes over. -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>

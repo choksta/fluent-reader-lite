@@ -252,6 +252,15 @@ class _HomePageState extends State<HomePage>
                           const Duration(milliseconds: 500))) {
                 return false;
               }
+              // At the top, the overscroll bounce emits downward deltas that
+              // would slide the bar out before ScrollEnd pins it back shown —
+              // seen as a flash of hide-then-show. Keep it pinned while at top.
+              if (n.metrics.pixels <= 1) {
+                _barSnap.stop();
+                _barHide.value = 0;
+                _barSnap.value = 0;
+                return false;
+              }
               final delta = n.scrollDelta ?? 0;
               if (delta != 0) {
                 // Finger drives the bar directly. Stop any in-flight settle
