@@ -157,6 +157,13 @@ async function renderArticle() {
     if (topInset > 0) {
         document.body.style.paddingTop = Math.max(0, topInset - 16) + "px"
     }
+    // The WebView paints under the floating toolbar (underlap). Reserve the
+    // toolbar height at the bottom of the article so its last lines can scroll
+    // clear of the bar instead of being covered by it.
+    const bottomInset = data.contentBottomInset || 0
+    if (bottomInset > 0) {
+        document.body.style.paddingBottom = bottomInset + "px"
+    }
 
     if (data.trackReading) {
         restoreScrollPosition(data.restorePosition)

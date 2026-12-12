@@ -315,7 +315,9 @@ class ArticlePageState extends State<ArticlePage> {
     _pagePaddingInjected = true;
     final p = MediaQuery.paddingOf(context);
     final top = (p.top + kMinInteractiveDimensionCupertino).toInt();
-    final bottom = (p.bottom + kMinInteractiveDimensionCupertino).toInt();
+    final toolbarHeight = Global.isTablet(context) ? 50.0 : 44.0;
+    final bottom =
+        ((readerBarBlurEnabled ? toolbarHeight : 0) + p.bottom).toInt();
     _controller?.runJavaScript(
       '(function(){function apply(){'
       'var b=document.body;if(!b)return false;'
@@ -395,6 +397,11 @@ class ArticlePageState extends State<ArticlePage> {
       final media = MediaQuery.of(context);
       final contentTopInset =
           media.padding.top + kMinInteractiveDimensionCupertino;
+      // The toolbar is a real bar below the WebView (underlap), so the article
+      // body needs a matching bottom pad or its last lines hide behind it.
+      final toolbarHeight = Global.isTablet(context) ? 50.0 : 44.0;
+      final contentBottomInset =
+          (readerBarBlurEnabled ? toolbarHeight : 0) + media.padding.bottom;
       final document = buildArticleDocument(template, {
         'content': content,
         'header': h,
@@ -406,6 +413,7 @@ class ArticlePageState extends State<ArticlePage> {
         'restorePosition': Store.getReadPosition(item.id),
         'swipeNavigation': Store.getSwipeNav(),
         'contentTopInset': contentTopInset,
+        'contentBottomInset': contentBottomInset,
       });
       final controller = await getNewWebviewController();
       if (!mounted || currId != requestId) return;
