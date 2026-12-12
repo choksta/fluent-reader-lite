@@ -151,7 +151,8 @@ class MyApp extends StatelessWidget {
             const Locale("ru"),
           ],
           localeResolutionCallback: (_locale, supportedLocales) {
-            _locale = Locale(_locale!.languageCode);
+            // Flutter passes null when the platform locale cannot be resolved.
+            _locale = Locale(_locale?.languageCode ?? supportedLocales.first.languageCode);
             if (globalModel.locale != null)
               return globalModel.locale;
             else if (supportedLocales.contains(_locale))
