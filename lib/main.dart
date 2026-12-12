@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:fluent_reader_lite/components/ios_bar_layout.dart';
 import 'package:fluent_reader_lite/components/reader_bar.dart';
 import 'package:fluent_reader_lite/models/service.dart';
+import 'package:fluent_reader_lite/models/services/local.dart';
 import 'package:fluent_reader_lite/pages/article_page.dart';
 import 'package:fluent_reader_lite/pages/error_log_page.dart';
 import 'package:fluent_reader_lite/pages/settings/about_page.dart';
@@ -60,6 +61,13 @@ void main() async {
   await KyantGlass.precache();
   runApp(MyApp());
   SystemChannels.lifecycle.setMessageHandler((msg) async {
+    if (msg == AppLifecycleState.paused.toString()) {
+      // Idle pooled sockets die in the background; close them so the first
+      // refresh after resume reconnects instead of hanging until timeout.
+      if (Global.service is LocalServiceHandler) {
+        LocalServiceHandler.resetClient();
+      }
+    }
     if (msg == AppLifecycleState.resumed.toString()) {
       if (Global.server != null) Global.server!.restart();
       if (Global.globalModel!.syncOnStart &&

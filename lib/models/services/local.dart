@@ -23,7 +23,15 @@ class LocalServiceHandler extends ServiceHandler {
   /// Reused across requests so TCP/TLS connections are pooled instead of
   /// re-handshaking on every refresh (a big win with many sources or on
   /// high-latency networks).
-  static final http.Client _client = http.Client();
+  static http.Client _client = http.Client();
+
+  /// Drop pooled connections when the app backgrounds: the OS/NAT silently
+  /// kills idle sockets, and reusing one after resume hung the first refresh
+  /// until the 20s timeout. A fresh client reconnects immediately.
+  static void resetClient() {
+    _client.close();
+    _client = http.Client();
+  }
   /// A manual pull-to-refresh sets [forceFetch] to bypass the per-source
   /// [RSSSource.refreshMinutes] throttling window.
   static const _concurrency = 6;
