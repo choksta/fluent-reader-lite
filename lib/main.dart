@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:fluent_reader_lite/components/ios_bar_layout.dart';
 import 'package:fluent_reader_lite/components/reader_bar.dart';
 import 'package:fluent_reader_lite/models/service.dart';
@@ -40,23 +38,11 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Store.sp = await SharedPreferences.getInstance();
   Global.init();
-  if (Platform.isAndroid) {
-    // Edge-to-edge: both bars transparent so content draws behind them, per
-    // Google's system-bar guidance (a transparent gesture bar, never a filled
-    // one). contrastEnforced off removes the scrim Android 15+ adds by default.
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
-        systemNavigationBarContrastEnforced: false,
-        systemStatusBarContrastEnforced: false,
-      ),
-    );
-  }
+  // Android 15+ (targetSdk 35+) enforces edge-to-edge with a transparent
+  // gesture bar by default. Do not set SystemUIOverlayStyle colors here: on
+  // OEM ROMs that manual path repainted the gesture area opaque (verified by
+  // pixel sampling). Let the system default handle it, as mature Flutter
+  // readers do.
   // Preload the liquid-glass shaders before the first frame.
   await KyantGlass.precache();
   runApp(MyApp());
