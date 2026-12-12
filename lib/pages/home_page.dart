@@ -242,7 +242,14 @@ class _HomePageState extends State<HomePage>
                 _barHide.value = _barHide.value > 35 ? 70.0 : 0.0;
                 return false;
               },
-              child: CupertinoTabScaffold(
+              // Let list content paint all the way to the physical bottom so
+              // the system gesture pill sits over content (like other mature
+              // apps) instead of over a dead white safe-area strip. The tab
+              // bar is a sibling Positioned below and keeps its own SafeArea.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: CupertinoTabScaffold(
             controller: _controller,
             backgroundColor: CupertinoColors.systemBackground,
             tabBar: CupertinoTabBar(
@@ -280,6 +287,7 @@ class _HomePageState extends State<HomePage>
                 },
               );
             },
+          ),
           ),
         ),
         ),
