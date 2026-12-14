@@ -13,6 +13,7 @@ import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:fluent_reader_lite/utils/utils.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:overlay_dialog/overlay_dialog.dart';
 import 'package:provider/provider.dart';
@@ -211,7 +212,7 @@ class _FeedbinPageState extends State<FeedbinPage> {
         var canSave = !syncing && _canSave();
         final saveStyle = TextStyle(
           color: canSave
-            ? CupertinoColors.activeBlue.resolveFrom(context)
+            ? AppColors.accent.resolveFrom(context)
             : CupertinoColors.secondaryLabel.resolveFrom(context),
         );
         return ListTileGroup([

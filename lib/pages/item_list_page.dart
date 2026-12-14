@@ -497,6 +497,18 @@ class _ItemListPageState extends State<ItemListPage> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Direct search entry: full-text across title, snippet and body.
+            // On the home feed this searches all visible sources; on a source
+            // page it scopes to that source. Previously search was buried two
+            // levels deep in the filter sheet.
+            CupertinoButton(
+              padding: EdgeInsets.zero,
+              child: Icon(
+                CupertinoIcons.search,
+                semanticLabel: S.of(context).search,
+              ),
+              onPressed: _editSearchKeyword,
+            ),
             CupertinoButton(
               padding: EdgeInsets.zero,
               child: Icon(

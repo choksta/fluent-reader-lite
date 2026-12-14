@@ -85,7 +85,8 @@ class ArticlePageState extends State<ArticlePage> {
     requestId += 1;
     // With scroll-to-read enabled, mark read is deferred to the reader
     // reaching the end (reported from article.js) instead of on open.
-    if (!Store.getScrollRead() && !Global.itemsModel!.getItem(id)!.hasRead) {
+    final opening = id == null ? null : Global.itemsModel!.getItem(id);
+    if (!Store.getScrollRead() && opening != null && !opening.hasRead) {
       Global.itemsModel!.updateItem(id, read: true);
     }
     setState(() {
@@ -107,7 +108,9 @@ class ArticlePageState extends State<ArticlePage> {
       iid = arguments.item1;
       _setFeed(arguments.item2);
       // Mark the initially opened article read unless scroll-to-read defers it.
-      if (!Store.getScrollRead() && !Global.itemsModel!.getItem(iid)!.hasRead) {
+      // Deep links can reference an item that was since removed — guard it.
+      final opened = Global.itemsModel!.getItem(iid);
+      if (!Store.getScrollRead() && opened != null && !opened.hasRead) {
         Global.itemsModel!.updateItem(iid, read: true);
       }
       ArticlePage._scheduleSelectionUpdate();
@@ -382,8 +385,16 @@ class ArticlePageState extends State<ArticlePage> {
     try {
       var content = item.content;
       if (loadFull) {
+        // Many sites reject non-browser UAs; use the same one as local feed
+        // fetching so full-text mode works on the same hosts as RSS mode.
         final response = await http
-            .get(Uri.parse(item.link))
+            .get(
+              Uri.parse(item.link),
+              headers: {
+                'user-agent':
+                    'Mozilla/5.0 (compatible; FluentReaderLite/1.1; +https://github.com/yang991178/fluent-reader-lite)',
+              },
+            )
             .timeout(const Duration(seconds: 30));
         if (response.statusCode < 200 || response.statusCode >= 300) {
           throw HttpException('Article request failed: ${response.statusCode}');
@@ -517,15 +528,19 @@ class ArticlePageState extends State<ArticlePage> {
         semanticLabel: S.of(context).loadWebpage,
       ),
     };
-    return Selector2<ItemsModel, SourcesModel, Tuple2<RSSItem, RSSSource?>>(
+    return Selector2<ItemsModel, SourcesModel, Tuple2<RSSItem?, RSSSource?>>(
       selector: (context, itemsModel, sourcesModel) {
-        var item = itemsModel.getItem(iid)!;
-        var source = sourcesModel.getSource(item.source);
+        // The item can be gone (deep link into a purged item), so keep the
+        // tuple nullable and let the builder show an empty state instead of
+        // crashing the whole reader.
+        var item = itemsModel.getItem(iid);
+        var source = item == null ? null : sourcesModel.getSource(item.source);
         return Tuple2(item, source);
       },
       builder: (context, tuple, child) {
         var item = tuple.item1;
         var source = tuple.item2;
+        if (item == null) return const SizedBox.shrink();
         if (_target == null) {
           _target = source?.openTarget ?? SourceOpenTarget.Local;
           _loadOpenTarget(item, source);

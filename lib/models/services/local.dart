@@ -39,6 +39,16 @@ class LocalServiceHandler extends ServiceHandler {
   /// Set by SyncModel for manual refreshes so all sources are rechecked.
   bool forceFetch = false;
 
+  /// True when this sync actually issued at least one network request.
+  /// SyncModel uses it to avoid advancing `lastSynced` on a no-op sync where
+  /// every source was skipped by the throttle — otherwise the apparent sync
+  /// time keeps moving forward and delays the next real refresh.
+  bool lastFetchIssuedRequest = false;
+
+  /// Number of sources that threw during this sync. Callers that add a single
+  /// source can use this to tell "saved but fetch failed" from "loaded fine".
+  int lastFailedSources = 0;
+
   @override
   void remove() {
     super.remove();
@@ -65,9 +75,15 @@ class LocalServiceHandler extends ServiceHandler {
           "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
     };
     // Conditional request: let the server reply 304 when nothing changed.
-    if (etag != null && etag.isNotEmpty) headers["if-none-match"] = etag;
-    if (lastModified != null && lastModified.isNotEmpty) {
-      headers["if-modified-since"] = lastModified;
+    // A manual force refresh MUST skip this — otherwise a stale ETag/CDN
+    // entry returns 304 and the refresh silently fetches nothing, even though
+    // the feed has new content (a browser visit works because it sends no
+    // validators). Without validators the server returns a full 200 response.
+    if (!forceFetch) {
+      if (etag != null && etag.isNotEmpty) headers["if-none-match"] = etag;
+      if (lastModified != null && lastModified.isNotEmpty) {
+        headers["if-modified-since"] = lastModified;
+      }
     }
     return _client
         .get(Uri.parse(url), headers: headers)
@@ -104,6 +120,8 @@ class LocalServiceHandler extends ServiceHandler {
 
   @override
   Future<List<RSSItem>> fetchItems() async {
+    lastFetchIssuedRequest = false;
+    lastFailedSources = 0;
     final sourceMaps = await Global.db!.query("sources");
     final limit = Store.sp.getInt(_keyFetchLimit) ?? 100;
     final result = <RSSItem>[];
@@ -129,22 +147,29 @@ class LocalServiceHandler extends ServiceHandler {
     Map<String, dynamic> map,
     int limit,
   ) async {
-    final source = RSSSource.fromMap(map);
-    final lastFetched = map["lastFetched"] as int? ?? 0;
-    final etag = map["etag"] as String?;
-    final lastModified = map["lastModified"] as String?;
     var needsBroadcast = false;
 
-    // Throttle: skip sources fetched recently unless this is a manual refresh.
-    // refreshMinutes == 0 means "every sync" (no throttle).
-    if (!forceFetch && lastFetched > 0 && source.refreshMinutes > 0) {
-      final elapsed = DateTime.now().difference(
-        DateTime.fromMillisecondsSinceEpoch(lastFetched),
-      ).inMinutes;
-      if (elapsed < source.refreshMinutes) return const <RSSItem>[];
-    }
-
     try {
+      // Keep source decoding and throttle math inside the try: a malformed
+      // row must skip just this source, not bubble out of Future.wait and
+      // abort the whole sync (the promise of the catch below).
+      final source = RSSSource.fromMap(map);
+      final lastFetched = map["lastFetched"] as int? ?? 0;
+      final etag = map["etag"] as String?;
+      final lastModified = map["lastModified"] as String?;
+
+      // Throttle: skip sources fetched recently unless this is a manual
+      // refresh. refreshMinutes == 0 means "every sync" (no throttle).
+      if (!forceFetch && lastFetched > 0 && source.refreshMinutes > 0) {
+        final elapsed = DateTime.now().difference(
+          DateTime.fromMillisecondsSinceEpoch(lastFetched),
+        ).inMinutes;
+        if (elapsed < source.refreshMinutes) return const <RSSItem>[];
+      }
+
+      // A request is about to go out — mark this sync as real so SyncModel
+      // can advance lastSynced. Throttled-out sources return above.
+      lastFetchIssuedRequest = true;
       final response = await _get(
         source.url,
         etag: etag,
@@ -209,7 +234,10 @@ class LocalServiceHandler extends ServiceHandler {
       return fresh;
     } catch (exp) {
       // One broken source must not block the rest.
-      print("Local feed ${source.url}: $exp");
+      lastFailedSources += 1;
+      // `source` may not have been decoded yet — use the raw map, which is
+      // always in scope, so a malformed row is still logged.
+      print("Local feed ${map["url"]}: $exp");
       return const <RSSItem>[];
     }
   }

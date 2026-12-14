@@ -7,6 +7,9 @@ import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity() {
+    // FlutterActivity extends FragmentActivity, not ComponentActivity, so the
+    // androidx.activity enableEdgeToEdge() extension does not apply here. This
+    // is the equivalent official edge-to-edge setup for a FragmentActivity.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyEdgeToEdge()

@@ -5,6 +5,7 @@ import 'package:fluent_reader_lite/components/list_tile_group.dart';
 import 'package:fluent_reader_lite/components/my_list_tile.dart';
 import 'package:fluent_reader_lite/generated/l10n.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
+import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -43,7 +44,7 @@ class _SettingsPageState extends State<SettingsPage> {
           MyListTile(
             title: Text(S.of(context).feed),
             leading: Icon(Icons.timeline,
-                color: CupertinoColors.systemBlue, size: 24),
+                color: AppColors.accent, size: 24),
             onTap: () {
               Navigator.of(context).pushNamed("/settings/feed");
             },
@@ -51,7 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
           MyListTile(
             title: Text(S.of(context).reading),
             leading: Icon(Icons.article_outlined,
-                color: CupertinoColors.systemBlue, size: 24),
+                color: AppColors.accent, size: 24),
             onTap: () {
               Navigator.of(context).pushNamed("/settings/reading");
             },
@@ -83,7 +84,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ? S.of(context).contact
                 : S.of(context).about),
             leading:
-                Icon(Icons.info, color: CupertinoColors.systemBlue, size: 24),
+                Icon(Icons.info, color: AppColors.accent, size: 24),
             onTap: () async {
               var infos = await PackageInfo.fromPlatform();
               Navigator.of(context)

@@ -2,10 +2,11 @@
 
 ## Repository Overview
 
-Fluent Reader Lite is an open-source, cross-platform **RSS feed reader** built with **Flutter** (Dart). It targets **iOS** (15.0+) and **Android** (API 24+). It supports Fever API, Google Reader API, Inoreader, and Feedbin as backend sync services. The codebase is ~40 Dart files with no native platform code beyond the standard Flutter boilerplate.
+Fluent Reader Lite is an open-source **RSS feed reader** built with **Flutter** (Dart). The shipped build is **Android arm64 only** (API 24+); iOS sources are kept but no iOS artifact is published. Sync services: local RSS (default, no account) plus Fever, Google Reader, Inoreader, Feedbin. The codebase has ~50 Dart files plus one custom `MainActivity.kt` and a vendored shader package (`vendor/kyant_glass`, not a git dependency — see below).
 
-**Flutter version:** 3.47.x (stable channel). **Dart SDK:** >=3.13.0 <4.0.0 (see `pubspec.yaml`).
-The project uses **FVM** (Flutter Version Manager); the SDK path in `android/local.properties` points to `~/fvm/versions/stable`.
+**Flutter toolchain actually used:** 3.50.2 stable at `C:/Users/choksta/flutter-sdk/flutter/bin/flutter`. **Dart SDK constraint:** >=3.13.0 <4.0.0, **Flutter constraint:** >=3.47.0 (`pubspec.yaml`). There is **no FVM** — do not assume `~/fvm/versions/stable`.
+
+**China mirror (required for pub/get and downloads):** `PUB_HOSTED_URL=https://pub.flutter-io.cn`, `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`. GitHub git protocol is unreliable on this host, so GitHub-hosted Flutter dependencies are vendored instead.
 
 ## Build & Development Commands
 
@@ -33,7 +34,18 @@ dart run intl_utils:generate
 flutter analyze
 ```
 
-There are 10 pre-existing infos (deprecated `launch()` calls and `WillPopScope` usage). Use `flutter analyze --no-fatal-infos` to allow those while still failing on warnings and errors. Do **not** introduce new warnings. Treat new warnings as errors.
+### 4. Release APK (arm64, obfuscated — the only shipped artifact)
+
+```sh
+PUB_HOSTED_URL=https://pub.flutter-io.cn FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn \
+  flutter build apk --release --target-platform android-arm64 \
+  --obfuscate --split-debug-info=/tmp/symbols --split-per-abi \
+  --android-skip-build-dependency-validation
+```
+
+`--android-skip-build-dependency-validation` is required: the installed AGP is older than the version Flutter 3.50.2 expects. Signing uses `android/key.properties` + `android/app/frlite-release.jks` (self-signed, gitignored). Push uses the GitHub **Git Data API** via `gh api` (git push is unreliable here); do not run `git push` expecting the remote to update.
+
+`flutter analyze` currently reports **0 errors, 0 warnings, 24 infos**. The infos are all `deprecated_member_use` for `package:flutter/material.dart` imports (Flutter 3.47+ renamed them to `material_ui`); they are pre-existing and harmless. Use `flutter analyze --no-fatal-infos` to allow them while still failing on warnings and errors. Do **not** introduce new warnings or errors.
 
 ## Project Structure
 
@@ -70,8 +82,9 @@ lib/
 
 | Path | Purpose |
 |------|---------|
-| `pubspec.yaml` | Dependencies, version (1.0.7+17), assets |
-| `android/app/build.gradle` | Android build config: compileSdk 36, minSdk 24, Java 21 |
+| `pubspec.yaml` | Dependencies, version (1.7.6+54), assets |
+| `android/app/build.gradle` | Android build config: compileSdk 36, targetSdk 36, minSdk 24, Java 21 |
+| `vendor/kyant_glass/` | Vendored Flutter port of Kyant Liquid Glass (Apache-2.0), referenced via `path:` in pubspec; do not replace with a git dependency |
 | `android/key.properties` | Release signing config (not committed in upstream) |
 | `ios/Runner.xcodeproj` | iOS 15.0 minimum; native plugins use Swift Package Manager without CocoaPods |
 | `assets/article/` | WebView article renderer: HTML template, CSS, JS, Mercury parser |
@@ -81,8 +94,10 @@ lib/
 ## Architecture Notes
 
 - **State management:** Provider with ChangeNotifier models. Models are initialized in `Global.init()` (`lib/utils/global.dart`) and provided via `MultiProvider` in `main.dart`.
-- **Local storage:** `SharedPreferences` for settings, `sqflite` for articles/sources (SQLite DB `frlite.db`).
+- **Local storage:** `SharedPreferences` for settings, `sqflite` for articles/sources (SQLite DB `frlite.db`, currently schema v5).
+- **Liquid glass:** vendored `kyant_glass` via `composed` pipeline (no explicit backdrop controller); `LiquidBottomTabs` used for the floating capsule. Manual system-bar colors are deliberately NOT set on Android 15+ — the system enforces a transparent gesture bar and manual colors repaint it opaque on OEM ROMs.
 - **Article rendering:** A local Jaguar HTTP server (port 9000) serves Flutter assets to a WebView for article display.
+- **Local RSS sync timing (three gates):** `syncOnStart` (default true) syncs on start/resume with `force=false`; resume also requires ≥10 min since `lastSynced` (`main.dart`). Each source then applies its own `refreshMinutes` throttle (default 15 min; 0 = every sync) — a throttled source is skipped entirely. Only pull-to-refresh (`sync_control.dart`) sets `force=true`, which bypasses BOTH the throttle and the ETag/`If-Modified-Since` conditional headers (so a stale CDN validator cannot fake a 304). `lastSynced` advances only when a real network request was issued (`LocalServiceHandler.lastFetchIssuedRequest`), so a fully-throttled no-op sync does not push back the next real refresh. There is no periodic timer — an app left open does not refresh on its own.
 - **Navigation:** Named routes defined in `MyApp.baseRoutes` in `main.dart`.
 - **Localization:** The `S` class in `lib/generated/l10n.dart` — access strings via `S.of(context).keyName`. Source strings are in `lib/l10n/intl_en.arb`.
 - **UI packages:** Use `material_ui` and `cupertino_ui` for design widgets. Their localization delegates are separate from the SDK delegates; `MyApp` bridges legacy widgets still used by `modal_bottom_sheet` and `overlay_dialog`.
@@ -90,7 +105,7 @@ lib/
 
 ## Key Conventions
 
-- All Dart source is in `lib/`. No custom native platform code (Kotlin/Swift) beyond Flutter defaults.
+- All Dart source is in `lib/`. The only custom native code is `android/app/src/main/kotlin/.../MainActivity.kt`, which applies edge-to-edge on `onCreate` and `onResume`; do not add manual system-bar color calls there (see Architecture Notes). iOS has no custom native code.
 - Generated localization files (`lib/generated/`) are gitignored. Always run `dart run intl_utils:generate` after changing ARB files.
 - The `.gitignore` also excludes `/build/`, `.dart_tool/`, `.flutter-plugins`, and `.flutter-plugins-dependencies`.
 - Use `SyncService` enum and `ServiceHandler` abstract class when adding new RSS service integrations.

@@ -4,13 +4,6 @@ import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:kyant_glass/kyant_glass.dart';
 
-/// Height the floating capsule occupies from the bottom edge, including its
-/// margin. Lists add this as bottom padding (plus the safe-area inset) so their
-/// last row can scroll clear of the capsule instead of hiding behind it.
-/// Must stay equal to `_height + _bottomMargin` below, so the empty strip under
-/// the capsule is no taller than the capsule itself.
-const double kGlassCapsuleBottomInset = 54;
-
 /// A floating liquid-glass capsule tab bar.
 ///
 /// The surface itself delegates to the library's [LiquidBottomTabs] rather than

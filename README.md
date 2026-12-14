@@ -28,7 +28,7 @@
 ### 信息流管理
 
 - **关键词过滤**：支持按正则匹配标题或摘要，命中的新文章自动标记为已读——仍可搜索、不删除，只是不再出现在未读流中。
-- 按已读状态筛选、本地文章搜索。
+- 按已读状态筛选、本地文章搜索（覆盖标题、摘要与正文全文）。
 - 支持滑动操作（标记已读 / 星标 / 分享 / 打开菜单等）自定义。
 
 ### 订阅迁移
@@ -56,22 +56,25 @@
 
 ## 开发与构建
 
-需要 Flutter 3.47 或更高版本（Dart 3.13+）。App 目标平台为 Android 7.0+（API 24）。
+需要 Flutter 3.47 或更高版本（实际使用 3.50.2，Dart 3.13+）。App 目标平台为 Android 7.0+（API 24），仅发布 arm64 版本。国内网络需设置镜像 `PUB_HOSTED_URL=https://pub.flutter-io.cn`、`FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`。
 
 ```sh
 flutter pub get
 dart run intl_utils:generate
-flutter analyze --no-fatal-infos
+flutter analyze --no-fatal-infos   # 现况：0 error / 0 warning / 24 info（material.dart 弃用，无害）
 
 # 本地调试
-flutter build apk
+flutter build apk --android-skip-build-dependency-validation
 
 # 发布版（仅 arm64、混淆）
 flutter build apk --release \
   --target-platform android-arm64 \
   --obfuscate --split-debug-info=<符号表输出目录> \
-  --split-per-abi
+  --split-per-abi \
+  --android-skip-build-dependency-validation
 ```
+
+`--android-skip-build-dependency-validation` 必需：本机 AGP 版本低于 Flutter 3.50.2 期望值，不加会构建失败。`kyant_glass` 依赖以 `vendor/kyant_glass` 本地路径引入（已从 GitHub 移植内联，不走 git clone）。
 
 本地化文件由 `lib/l10n/` 生成到 `lib/generated/`，后者不纳入版本控制，构建前需先执行 `intl_utils:generate`。
 

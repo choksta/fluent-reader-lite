@@ -105,10 +105,30 @@ class _AddSourcePageState extends State<AddSourcePage> {
     setState(() { _saving = true; });
     final source = RSSSource(id, _url!, _title!);
     await Global.sourcesModel!.put(source, force: true);
-    // Fetch articles for the new source right away.
+    // Fetch articles for the new source right away. syncWithService swallows
+    // errors into its own error log, so check the flag: a silent failure used
+    // to pop back to the list and make the user think the feed was loaded.
     await Global.syncModel!.syncWithService();
     if (!mounted) return;
     setState(() { _saving = false; });
+    final fetchFailed = Global.service is LocalServiceHandler &&
+        (Global.service as LocalServiceHandler).lastFailedSources > 0;
+    if (!Global.syncModel!.lastSyncSuccess || fetchFailed) {
+      await showCupertinoDialog(
+        context: context,
+        builder: (context) => CupertinoAlertDialog(
+          title: Text(S.of(context).wentWrong),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              child: Text(S.of(context).close),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+      );
+    }
+    if (!mounted) return;
     Navigator.of(context).pop();
   }
 

@@ -57,7 +57,13 @@ class SyncModel with ChangeNotifier {
     try {
       // A manual pull-to-refresh bypasses the per-source fetch throttle.
       if (Global.service is LocalServiceHandler) {
-        (Global.service as LocalServiceHandler).forceFetch = force;
+        final local = Global.service as LocalServiceHandler;
+        local.forceFetch = force;
+        // Reset before any work: if updateSources()/syncItems() throws before
+        // fetchItems() runs, the finally must not advance lastSynced using a
+        // stale flag left over from a previous sync.
+        local.lastFetchIssuedRequest = false;
+        local.lastFailedSources = 0;
       }
       await Global.service!.reauthenticate();
       await Global.sourcesModel!.updateSources();
@@ -74,9 +80,16 @@ class SyncModel with ChangeNotifier {
       // (error logging itself) latched syncing=true and blocked every future
       // refresh until the app restarted.
       if (Global.service is LocalServiceHandler) {
-        (Global.service as LocalServiceHandler).forceFetch = false;
+        final local = Global.service as LocalServiceHandler;
+        local.forceFetch = false;
+        // Only advance lastSynced when a real network request went out. A sync
+        // where every local source was throttled must not reset the clock —
+        // doing so hid the real fetch time and delayed the next refresh by a
+        // full throttle window.
+        if (local.lastFetchIssuedRequest) lastSynced = DateTime.now();
+      } else {
+        lastSynced = DateTime.now();
       }
-      lastSynced = DateTime.now();
       syncing = false;
       notifyListeners();
     }

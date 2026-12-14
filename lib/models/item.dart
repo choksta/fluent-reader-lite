@@ -1,3 +1,5 @@
+import 'package:fluent_reader_lite/utils/utils.dart';
+
 class RSSItem {
   String id;
   String source;
@@ -10,6 +12,12 @@ class RSSItem {
   bool starred;
   String? creator; // Optional
   String? thumb; // Optional
+
+  String? _contentText; // Lazily computed plain text for full-text search.
+
+  /// Visible prose with HTML tags/entities stripped. Search matches this,
+  /// not the raw HTML (where "p"/"class" would match nearly every item).
+  String get contentText => _contentText ??= Utils.plainText(content);
 
   RSSItem(
       {required this.id,
@@ -48,6 +56,7 @@ class RSSItem {
       "link": link,
       "date": date.millisecondsSinceEpoch,
       "content": content,
+      "contentText": contentText,
       "snippet": snippet,
       "hasRead": hasRead? 1 : 0,
       "starred": starred? 1 : 0,
@@ -57,7 +66,7 @@ class RSSItem {
   }
 
   factory RSSItem.fromMap(Map<String, dynamic> map) {
-    return RSSItem(
+    final item = RSSItem(
       id: map["iid"],
       source: map["source"],
       title: map["title"],
@@ -70,5 +79,10 @@ class RSSItem {
       creator: map["creator"],
       thumb: map["thumb"],
     );
+    // Prefer the persisted plain text (already stripped during backfill or
+    // insert); fall back to computing it for rows from older schema.
+    final stored = map["contentText"] as String?;
+    if (stored != null && stored.isNotEmpty) item._contentText = stored;
+    return item;
   }
 }

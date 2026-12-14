@@ -141,7 +141,6 @@ class CupertinoToolbar extends StatelessWidget {
           minimumSize: const Size.square(44),
           child: Icon(
             items[i].icon,
-            // color: CupertinoColors.systemBlue,
             semanticLabel: items[i].semanticLabel,
           ),
           onPressed: items[i].onPressed,

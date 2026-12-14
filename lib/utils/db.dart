@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import 'package:fluent_reader_lite/utils/utils.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 abstract class DatabaseHelper {
   static final _dbName = "frlite.db";
-  static final _dbVersion = 5;
+  static final _dbVersion = 6;
 
   static Database? _database;
 
@@ -46,6 +47,7 @@ abstract class DatabaseHelper {
         link TEXT NOT NULL,
         date INTEGER NOT NULL,
         content TEXT NOT NULL,
+        contentText TEXT NOT NULL DEFAULT '',
         snippet TEXT NOT NULL,
         hasRead INTEGER NOT NULL,
         starred INTEGER NOT NULL,
@@ -109,6 +111,24 @@ abstract class DatabaseHelper {
       ''');
       await db.execute("DROP TABLE sources;");
       await db.execute("ALTER TABLE sources_new RENAME TO sources;");
+    }
+    if (oldVersion < 6) {
+      // Full-text search used to match raw HTML, so querying "p" hit every
+      // article's <p> tags. Add a plain-text column and backfill it once.
+      await db.execute(
+        "ALTER TABLE items ADD COLUMN contentText TEXT NOT NULL DEFAULT '';",
+      );
+      final rows = await db.query("items", columns: ["iid", "content"]);
+      final batch = db.batch();
+      for (final row in rows) {
+        batch.update(
+          "items",
+          {"contentText": Utils.plainText(row["content"] as String? ?? '')},
+          where: "iid = ?",
+          whereArgs: [row["iid"]],
+        );
+      }
+      await batch.commit(noResult: true);
     }
   }
 }

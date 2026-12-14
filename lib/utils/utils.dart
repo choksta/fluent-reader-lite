@@ -13,6 +13,30 @@ import 'package:url_launcher/url_launcher.dart';
 abstract class Utils {
   static const syncMaxId = 9007199254740991;
 
+  /// Strip HTML tags/entities so full-text search matches visible prose,
+  /// not markup (`<p>`, `class=`, `<a href=...>`). Decoding entities matters
+  /// because feeds often store `&amp;` / `&nbsp;` in their content.
+  static String plainText(String html) {
+    final noScript = html.replaceAll(
+      RegExp(r'<(script|style)\b[^>]*>[\s\S]*?</\1>', caseSensitive: false),
+      ' ',
+    );
+    final noTags = noScript.replaceAll(RegExp(r'<[^>]+>'), ' ');
+    // Decode &amp; LAST: decoding it first turns `&amp;lt;` into `&lt;` and
+    // then into `<`, corrupting the text. Also cover apos/numeric quotes.
+    return noTags
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&apos;', "'")
+        .replaceAll('&#39;', "'")
+        .replaceAll('&#x27;', "'")
+        .replaceAll('&amp;', '&')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
   static void openExternal(String url) {
     launch(url, forceSafariVC: false, forceWebView: false);
   }

@@ -46,12 +46,17 @@ class ItemsModel with ChangeNotifier {
     if (_items.containsKey(iid)) {
       final item = _items[iid]!.clone();
       if (read != null) {
+        // Only adjust the unread count when the state actually changes —
+        // re-marking an already-read item used to decrement it into negatives.
+        final changed = item.hasRead != read;
         item.hasRead = read;
         if (!local) {
           if (read) Global.service!.markRead(item);
           else Global.service!.markUnread(item);
         }
-        Global.sourcesModel!.updateUnreadCount(item.source, read ? -1 : 1);
+        if (changed) {
+          Global.sourcesModel!.updateUnreadCount(item.source, read ? -1 : 1);
+        }
       }
       if (starred != null) {
         item.starred = starred;
