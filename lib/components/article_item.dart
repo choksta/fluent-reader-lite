@@ -24,6 +24,7 @@ class ArticleItem extends StatefulWidget {
   final Function openActionSheet;
   final bool selected;
   final bool hideSeparator;
+  final String searchKeyword;
 
   ArticleItem(
     this.item,
@@ -31,6 +32,7 @@ class ArticleItem extends StatefulWidget {
     this.openActionSheet, {
     this.selected = false,
     this.hideSeparator = false,
+    this.searchKeyword = '',
     Key? key,
   }) : super(key: key);
 
@@ -40,6 +42,46 @@ class ArticleItem extends StatefulWidget {
 
 class _ArticleItemState extends State<ArticleItem> {
   bool pressed = false;
+
+  Widget _highlighted(
+    String text,
+    TextStyle style, {
+    TextOverflow? overflow,
+    int? maxLines,
+  }) {
+    final keyword = widget.searchKeyword;
+    if (keyword.isEmpty) {
+      return Text(text, style: style, overflow: overflow, maxLines: maxLines);
+    }
+    final lower = text.toLowerCase();
+    final needle = keyword.toLowerCase();
+    final spans = <TextSpan>[];
+    var start = 0;
+    while (true) {
+      final idx = lower.indexOf(needle, start);
+      if (idx < 0) break;
+      if (idx > start) {
+        spans.add(TextSpan(text: text.substring(start, idx), style: style));
+      }
+      final accent = AppColors.accent.resolveFrom(context);
+      spans.add(TextSpan(
+        text: text.substring(idx, idx + needle.length),
+        style: style.copyWith(
+          color: accent,
+          backgroundColor: accent.withValues(alpha: 0.18),
+        ),
+      ));
+      start = idx + needle.length;
+    }
+    if (start < text.length) {
+      spans.add(TextSpan(text: text.substring(start), style: style));
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      maxLines: maxLines,
+      overflow: overflow,
+    );
+  }
 
   void _openArticle() {
     Navigator.of(context, rootNavigator: true).popUntil((route) {
@@ -202,16 +244,16 @@ class _ArticleItemState extends State<ArticleItem> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          _highlighted(
             widget.item.title,
-            style: _titleStyle,
+            _titleStyle,
             maxLines: 5,
             overflow: TextOverflow.ellipsis,
           ),
           if (Global.feedsModel!.showSnippet && widget.item.snippet.length > 0)
-            Text(
+            _highlighted(
               widget.item.snippet,
-              style: _snippetStyle,
+              _snippetStyle,
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
             ),

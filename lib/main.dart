@@ -7,6 +7,7 @@ import 'package:fluent_reader_lite/pages/error_log_page.dart';
 import 'package:fluent_reader_lite/pages/settings/about_page.dart';
 import 'package:fluent_reader_lite/pages/settings/add_source_page.dart';
 import 'package:fluent_reader_lite/pages/home_page.dart';
+import 'package:fluent_reader_lite/pages/search_page.dart';
 import 'package:fluent_reader_lite/pages/setup_page.dart';
 import 'package:fluent_reader_lite/pages/settings/feed_page.dart';
 import 'package:fluent_reader_lite/pages/settings/keywords_page.dart';
@@ -70,6 +71,7 @@ void main() async {
 class MyApp extends StatelessWidget {
   static final Map<String, Widget Function(BuildContext)> baseRoutes = {
     "/article": (context) => ArticlePage(),
+    "/search": (context) => SearchPage(),
     "/error-log": (context) => ErrorLogPage(),
     "/settings": (context) => SettingsPage(),
     "/settings/sources": (context) => SourcesPage(),

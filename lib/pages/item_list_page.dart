@@ -17,7 +17,6 @@ import 'package:fluent_reader_lite/models/items_model.dart';
 import 'package:fluent_reader_lite/models/source.dart';
 import 'package:fluent_reader_lite/models/sources_model.dart';
 import 'package:fluent_reader_lite/pages/article_page.dart';
-import 'package:fluent_reader_lite/pages/settings/text_editor_page.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -294,20 +293,17 @@ class _ItemListPageState extends State<ItemListPage> {
   }
 
   void _editSearchKeyword() async {
-    String? keyword = await Navigator.of(context).push(
-      CupertinoPageRoute(
-        builder: (context) => TextEditorPage(
-          S.of(context).editKeyword,
-          (v) => v.trim().length > 0,
-          saveText: S.of(context).search,
-          initialValue: getFeed().search,
-          navigationBarColor: CupertinoColors.systemBackground,
-          autocorrect: true,
-        ),
-      ),
+    final keyword = await Navigator.of(context).pushNamed<String>(
+      '/search',
+      arguments: getFeed().search,
     );
     if (keyword == null) return;
     getFeed().performSearch(keyword);
+    _onScrollTop();
+  }
+
+  void _clearSearch() {
+    getFeed().performSearch('');
     _onScrollTop();
   }
 
@@ -432,6 +428,29 @@ class _ItemListPageState extends State<ItemListPage> {
     );
   }
 
+  Widget _searchTitle() {
+    final keyword = getFeed().search;
+    // Tappable to clear — the user can always see and undo the search.
+    return GestureDetector(
+      onTap: _clearSearch,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              '${S.of(context).search}: $keyword',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Icon(CupertinoIcons.clear_circled, size: 15),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _titleFromFilter() => Consumer<FeedsModel>(
     builder: (context, feedsModel, child) {
       String text;
@@ -463,9 +482,14 @@ class _ItemListPageState extends State<ItemListPage> {
                   ? 260
                   : MediaQuery.of(context).size.width - 60,
             ),
-            child: title == null
-                ? _titleFromFilter()
-                : Text(title, overflow: TextOverflow.ellipsis),
+            child: Consumer<FeedsModel>(
+              builder: (context, feedsModel, child) =>
+                  getFeed().search.isNotEmpty
+                      ? _searchTitle()
+                      : (title == null
+                          ? _titleFromFilter()
+                          : Text(title, overflow: TextOverflow.ellipsis)),
+            ),
           ),
         ),
         Consumer<SourcesModel>(
@@ -579,6 +603,7 @@ class _ItemListPageState extends State<ItemListPage> {
                       _openActionSheet,
                       selected: selected,
                       hideSeparator: selected || nextSelected,
+                      searchKeyword: feed.search,
                     );
                   },
                 );

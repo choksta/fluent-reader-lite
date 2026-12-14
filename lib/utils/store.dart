@@ -28,6 +28,7 @@ abstract class StoreKeys {
   static const FEED_SWIPE_L = "feedSwipeL";
   static const UNREAD_SOURCE_TIP = "unreadSourceTip";
   static const BLOCK_KEYWORDS = "blockKeywords";
+  static const SEARCH_HISTORY = "searchHistory";
 
   // Reading preferences
   static const ARTICLE_FONT_SIZE = "articleFontSize";
@@ -126,6 +127,29 @@ class Store {
     } else {
       sp.setString(StoreKeys.BLOCK_KEYWORDS, jsonEncode(value));
     }
+  }
+
+  static const int searchHistoryLimit = 10;
+
+  static List<String> getSearchHistory() {
+    final stored = sp.getString(StoreKeys.SEARCH_HISTORY);
+    if (stored == null) return <String>[];
+    return List<String>.from(jsonDecode(stored));
+  }
+
+  /// Most-recent-first, de-duplicated, capped at [searchHistoryLimit].
+  static void addSearchHistory(String keyword) {
+    final history = getSearchHistory();
+    history.remove(keyword);
+    history.insert(0, keyword);
+    if (history.length > searchHistoryLimit) {
+      history.removeRange(searchHistoryLimit, history.length);
+    }
+    sp.setString(StoreKeys.SEARCH_HISTORY, jsonEncode(history));
+  }
+
+  static void clearSearchHistory() {
+    sp.remove(StoreKeys.SEARCH_HISTORY);
   }
 
   static int getArticleFontSize() {

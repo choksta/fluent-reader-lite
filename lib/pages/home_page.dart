@@ -9,6 +9,7 @@ import 'package:fluent_reader_lite/generated/l10n.dart';
 import 'package:fluent_reader_lite/main.dart';
 import 'package:fluent_reader_lite/models/services/service_import.dart';
 import 'package:fluent_reader_lite/models/sync_model.dart';
+import 'package:fluent_reader_lite/pages/search_page.dart';
 import 'package:fluent_reader_lite/pages/setup_page.dart';
 import 'package:fluent_reader_lite/pages/subscription_list_page.dart';
 import 'package:fluent_reader_lite/pages/tablet_base_page.dart';
@@ -333,6 +334,7 @@ class _HomePageState extends State<HomePage>
                     Widget page = ItemListPage(_scrollTopNotifier);
                     return _constructPage(context, page);
                   },
+                  '/search': (context) => SearchPage(),
                 },
               );
             },

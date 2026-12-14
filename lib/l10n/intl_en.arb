@@ -137,5 +137,7 @@
   "filtering": "Filtering",
   "scrollRead": "Mark read on scroll",
   "swipeNav": "Swipe to switch articles",
-  "readingBehavior": "Reading behavior"
+  "readingBehavior": "Reading behavior",
+  "searchHistory": "Search history",
+  "clearAll": "Clear all"
 }

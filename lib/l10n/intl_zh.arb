@@ -137,5 +137,7 @@
   "filtering": "过滤",
   "scrollRead": "滚动到底自动已读",
   "swipeNav": "左右滑动切换文章",
-  "readingBehavior": "阅读行为"
+  "readingBehavior": "阅读行为",
+  "searchHistory": "搜索历史",
+  "clearAll": "清除全部"
 }

@@ -51,7 +51,7 @@ PUB_HOSTED_URL=https://pub.flutter-io.cn FLUTTER_STORAGE_BASE_URL=https://storag
 
 ```
 lib/
-├── main.dart              # App entry point, route definitions, MaterialApp setup
+├── main.dart              # App entry point, route definitions, CupertinoApp setup
 ├── components/            # Reusable UI widgets (article_item, favicon, sync_control, etc.)
 ├── models/                # State models using Provider (ChangeNotifier pattern)
 │   ├── feeds_model.dart   # Feed list state
@@ -61,7 +61,7 @@ lib/
 │   ├── sync_model.dart    # Sync orchestration
 │   ├── global_model.dart  # App-wide settings/preferences
 │   ├── service.dart       # ServiceHandler abstract class, SyncService enum
-│   └── services/          # Concrete service implementations (fever, feedbin, greader)
+│   └── services/          # Concrete service implementations (local, fever, feedbin, greader; Inoreader uses the greader handler)
 ├── pages/                 # Screen-level widgets
 │   ├── home_page.dart     # Main navigation (tabs: feed, subscriptions, settings)
 │   ├── article_page.dart  # Article reader (WebView-based)
@@ -82,23 +82,25 @@ lib/
 
 | Path | Purpose |
 |------|---------|
-| `pubspec.yaml` | Dependencies, version (1.7.6+54), assets |
+| `pubspec.yaml` | Dependencies, version (1.9.0+56), assets |
 | `android/app/build.gradle` | Android build config: compileSdk 36, targetSdk 36, minSdk 24, Java 21 |
 | `vendor/kyant_glass/` | Vendored Flutter port of Kyant Liquid Glass (Apache-2.0), referenced via `path:` in pubspec; do not replace with a git dependency |
 | `android/key.properties` | Release signing config (not committed in upstream) |
 | `ios/Runner.xcodeproj` | iOS 15.0 minimum; native plugins use Swift Package Manager without CocoaPods |
-| `assets/article/` | WebView article renderer: HTML template, CSS, JS, Mercury parser |
+| `assets/article/` | WebView article renderer: HTML template, CSS, JS, Mozilla Readability parser (Mercury was removed) |
 | `test/widget_test.dart` | App startup, service navigation, localization and legacy widget regression tests |
 | `.github/` | Issue templates and funding config only; **no CI/CD workflows** |
 
 ## Architecture Notes
 
 - **State management:** Provider with ChangeNotifier models. Models are initialized in `Global.init()` (`lib/utils/global.dart`) and provided via `MultiProvider` in `main.dart`.
-- **Local storage:** `SharedPreferences` for settings, `sqflite` for articles/sources (SQLite DB `frlite.db`, currently schema v5).
+- **Local storage:** `SharedPreferences` for settings, `sqflite` for articles/sources (SQLite DB `frlite.db`, currently schema v6). `items` has a `contentText` column (HTML stripped at write time, backfilled in the v6 migration) used for full-text search — search `contentText`, never raw `content` (markup like `p`/`class` would match everything). `Utils.plainText()` is the single stripper; decode `&amp;` last.
 - **Liquid glass:** vendored `kyant_glass` via `composed` pipeline (no explicit backdrop controller); `LiquidBottomTabs` used for the floating capsule. Manual system-bar colors are deliberately NOT set on Android 15+ — the system enforces a transparent gesture bar and manual colors repaint it opaque on OEM ROMs.
 - **Article rendering:** A local Jaguar HTTP server (port 9000) serves Flutter assets to a WebView for article display.
 - **Local RSS sync timing (three gates):** `syncOnStart` (default true) syncs on start/resume with `force=false`; resume also requires ≥10 min since `lastSynced` (`main.dart`). Each source then applies its own `refreshMinutes` throttle (default 15 min; 0 = every sync) — a throttled source is skipped entirely. Only pull-to-refresh (`sync_control.dart`) sets `force=true`, which bypasses BOTH the throttle and the ETag/`If-Modified-Since` conditional headers (so a stale CDN validator cannot fake a 304). `lastSynced` advances only when a real network request was issued (`LocalServiceHandler.lastFetchIssuedRequest`), so a fully-throttled no-op sync does not push back the next real refresh. There is no periodic timer — an app left open does not refresh on its own.
-- **Navigation:** Named routes defined in `MyApp.baseRoutes` in `main.dart`.
+- **Search:** IT之家-style standalone `SearchPage` (top bar magnifier in `item_list_page.dart` → `pushNamed('/search')`): autofocus input, keyboard search key, persistent search history (`StoreKeys.SEARCH_HISTORY`, max 10, recent-first, trash icon clears), no trending tags by user decision. Search covers whole visible set on home feed / current source on source page; the legacy filter-sheet search path also still exists. Result title reads "搜索: keyword", tappable to clear; matched words are highlighted in item title/snippet (`ArticleItem.searchKeyword`). `/search` must be registered BOTH in `MyApp.baseRoutes` and in `HomePage`'s per-tab navigator routes — the home tabs use their own `Navigator`, so registering only globally makes `pushNamed` crash with a null-check.
+- **Top bar:** kept as the plain, full-width `ReaderBarBackground` (KyantGlass blur 8 + clip + separator). A progressive-blur / floating-capsule top bar was tried and fully reverted — the user wants the plain IT之家-style bar, not glass. On Android `IosBarLayoutScope.row()` is null so `ReaderSliverNavigationBar` returns the raw bar; verify platform routing before changing top-bar appearance.
+- **Navigation:** Named routes defined in `MyApp.baseRoutes` in `main.dart`; **home tabs also have their own navigator** (`HomePage._buildNavigator`) with a separate `routes` map (`/`, `/feed`, `/search`) — any route reachable from a tab page must be registered there too, not only in `baseRoutes`.
 - **Localization:** The `S` class in `lib/generated/l10n.dart` — access strings via `S.of(context).keyName`. Source strings are in `lib/l10n/intl_en.arb`.
 - **UI packages:** Use `material_ui` and `cupertino_ui` for design widgets. Their localization delegates are separate from the SDK delegates; `MyApp` bridges legacy widgets still used by `modal_bottom_sheet` and `overlay_dialog`.
 - **No analysis_options.yaml** — the project uses Flutter's default lint rules.
@@ -111,6 +113,16 @@ lib/
 - Use `SyncService` enum and `ServiceHandler` abstract class when adding new RSS service integrations.
 - `StoreKeys` in `lib/utils/store.dart` defines all SharedPreferences key constants.
 - Database schema is in `lib/utils/db.dart` — two tables: `sources` and `items`.
+
+## Hard-won constraints (do not re-litigate)
+
+- **System bars:** Android 15+ enforces a transparent gesture bar — never set status/nav bar colors from Dart or the theme. The real gesture-bar fix was `MediaQuery.removePadding(removeBottom: true)` around `CupertinoTabScaffold` so the list paints to the physical bottom; earlier attempts (transparent `windowBackground`, removing `SystemChrome` colors) were dead ends. Standard launch screen (opaque bg + logo) is intentional.
+- **Visual verification:** always crop/zoom screenshots or read pixels with a script; judging from thumbnails caused repeated misdiagnoses. For top-bar changes first check platform routing (`IosBarLayoutScope.row()` is null on Android).
+- **RSS dates:** parse with `DateTime.utc(...)`, then `subtract(offset).toLocal()`; recognize named zones (GMT/UTC/EST/...). `DateTime(...)` is local time and silently shifts GMT feeds by 8h. Verify in Dart, not Python.
+- **Do not add `file_picker`** to this old project — repeated AGP/Kotlin/AAR conflicts; OPML import is paste-text by design.
+- **No structural swap of the home large-title bar** (`CupertinoSliverNavigationBar` → `SliverToBoxAdapter`): it breaks collapse/glass/hero behavior and was rejected.
+- **Traffic/perf claims:** measure before optimizing. XML parse is ~24ms/feed; network dominates. The UI runs at ~109fps/P50 5ms — no "100x" headroom exists. Prefer ponytail-style minimal fixes.
+- **Push:** use the Git Data API (`gh api`); git push is unreliable here. Windows `core.autocrlf` makes `git status`/`git diff` noisy — compare with `git hash-object --no-filters` or `git diff -w`; local git HEAD may lag remote, so never read release state from local git.
 
 ## Validation Checklist
 
