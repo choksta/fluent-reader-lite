@@ -69,12 +69,18 @@ class _CachedImageState extends State<CachedImage> {
   @override
   Widget build(BuildContext context) {
     if (_svgData == null) {
+      // Decode at display resolution, not the source resolution. A 1200px
+      // thumbnail shown at 64px otherwise occupies ~350x the image memory and
+      // costs a full-size decode on every list scroll.
+      final dpr = MediaQuery.devicePixelRatioOf(context);
       return CachedNetworkImage(
         imageUrl: widget.imageUrl,
         httpHeaders: imageRequestHeaders,
         cacheManager: widget.cacheManager,
         width: widget.width,
         height: widget.height,
+        memCacheWidth: (widget.width * dpr).round(),
+        memCacheHeight: (widget.height * dpr).round(),
         fit: widget.fit,
         placeholder: widget.placeholderBuilder == null
             ? null

@@ -33,7 +33,7 @@ class RSSItem {
       this.thumb});
 
   RSSItem clone() {
-    return RSSItem(
+    final copy = RSSItem(
       id: id,
       source: source,
       title: title,
@@ -46,6 +46,10 @@ class RSSItem {
       creator: creator,
       thumb: thumb,
     );
+    // updateItem() clones on every read/star toggle; dropping the stripped
+    // text made the next contentText access re-strip the whole HTML body.
+    copy._contentText = _contentText;
+    return copy;
   }
 
   Map<String, dynamic> toMap() {

@@ -21,6 +21,31 @@ async function getArticle(data) {
     return data.content
 }
 
+// Common analytics query parameters. Removing them keeps outbound links clean
+// and stops referrer-style tracking when the reader loads remote images.
+var TRACKING_PARAMS = /^(utm_|fbclid$|gclid$|gclsrc$|mc_cid$|mc_eid$|spm$|ref$|ref_src$|igshid$|mkt_tok$|vero_id$|yclid$|__hstc$|hsCtk$|_ga$)/i
+
+function stripTracking(url) {
+    for (const key of Array.from(url.searchParams.keys())) {
+        if (TRACKING_PARAMS.test(key)) url.searchParams.delete(key)
+    }
+    // Some trackers append a bare fragment (#utm_source=... or #ref=...).
+    if (TRACKING_PARAMS.test(url.hash.replace(/^#/, "").split("=")[0])) {
+        url.hash = ""
+    }
+    return url
+}
+
+// Pixel beacons: 1x1 (or absent-size) images whose URL names a tracker.
+// Keep real inline images untouched — never hide article content.
+function isTrackingPixel(img, url) {
+    const w = parseInt(img.getAttribute("width") || "0", 10)
+    const h = parseInt(img.getAttribute("height") || "0", 10)
+    const tiny = (w > 0 && w <= 2) || (h > 0 && h <= 2)
+    if (!tiny) return false
+    return /(track|pixel|beacon|analytics|counter|stat)/i.test(url.href)
+}
+
 function postStatus(message) {
     try {
         ArticleStatus.postMessage(message)
@@ -139,7 +164,12 @@ async function renderArticle() {
             const value = element.getAttribute(attribute)
             if (value) {
                 try {
-                    element.setAttribute(attribute, new URL(value, data.url).href)
+                    const url = stripTracking(new URL(value, data.url))
+                    if (element.tagName === "IMG" && isTrackingPixel(element, url)) {
+                        element.remove()
+                        break
+                    }
+                    element.setAttribute(attribute, url.href)
                 } catch (_) {
                     // Leave malformed URLs alone without hiding the article.
                 }

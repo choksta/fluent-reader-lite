@@ -16,6 +16,10 @@ class RSSFeed {
   List<String?> iids = [];
   FilterType? filterType;
   String search = "";
+  // Cached uppercase form: testItem() runs for every loaded iid on each
+  // loadMore() offset scan, so recomputing toUpperCase() per item (and for
+  // whole contentText bodies) was wasted work.
+  String _upperSearch = "";
   int _loadGeneration = 0;
 
   RSSFeed({this.sids}) {
@@ -64,8 +68,7 @@ class RSSFeed {
       );
       // Escape LIKE wildcards so a literal % or _ in the query matches itself
       // instead of acting as a wildcard.
-      var escaped = search
-          .toUpperCase()
+      var escaped = _upperSearch
           .replaceAll("\\", "\\\\")
           .replaceAll("%", "\\%")
           .replaceAll("_", "\\_");
@@ -82,7 +85,7 @@ class RSSFeed {
     if (filterType == FilterType.Unread && item.hasRead) return false;
     if (filterType == FilterType.Starred && !item.starred) return false;
     if (search != "") {
-      var keyword = search.toUpperCase();
+      var keyword = _upperSearch;
       if (item.title.toUpperCase().contains(keyword)) return true;
       if (item.snippet.toUpperCase().contains(keyword)) return true;
       if (item.contentText.toUpperCase().contains(keyword)) return true;
@@ -162,6 +165,7 @@ class RSSFeed {
   Future<void> performSearch(String keyword) async {
     if (search == keyword) return;
     search = keyword;
+    _upperSearch = keyword.toUpperCase();
     await init();
   }
 }
