@@ -137,7 +137,7 @@ class SourceEditPage extends StatelessWidget {
         ], title: S.of(context).preferences);
         final isLocal = Global.service is LocalServiceHandler;
         final refreshGroup = ListTileGroup.fromOptions(
-          [5, 15, 30, 60, 120, 0].map((m) => Tuple2<String, int>(
+          [5, 10, 15, 30, 60, 120, 0].map((m) => Tuple2<String, int>(
                 m == 0
                     ? S.of(context).everySync
                     : '${S.of(context).minutesShort.replaceFirst('\$n', m.toString())}',
