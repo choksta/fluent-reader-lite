@@ -67,14 +67,24 @@ bool refreshSystemWght() {
 /// levels), or null when the device exposes no system weight. The WebView
 /// article renderer uses this too, so body text follows the same weight the
 /// Flutter UI does.
+///
+/// The bold delta is capped (120 for w600/w700, 190 for w800): the Xiaomi
+/// MiSans steps that looked right in practice. OEM fonts with a 1:1 axis
+/// (ColorOS OPPO Sans: w600 = +200) made headings look bolder than the
+/// system UI, so steeper mappings (and the linear fallback) are clamped to
+/// the same conservative steps.
 double? wghtForLogical(double logicalWeight) {
   final base = systemWght;
   if (base == null) return null;
   final bodyAxis = _logicalAxis[400];
   final targetAxis = _logicalAxis[logicalWeight.round()];
-  final delta = (bodyAxis != null && targetAxis != null)
+  var delta = (bodyAxis != null && targetAxis != null)
       ? targetAxis - bodyAxis
       : logicalWeight - 400;
+  if (delta > 0) {
+    final cap = logicalWeight >= 800 ? 190.0 : 120.0;
+    if (delta > cap) delta = cap;
+  }
   return (base + delta).clamp(100, 900).toDouble();
 }
 
@@ -82,9 +92,9 @@ double? wghtForLogical(double logicalWeight) {
 ///
 /// A global `fontVariations` wght overrides `fontWeight`, which would flatten
 /// bold headings to the same weight as body text. The delta comes from the
-/// device font's own axis table (e.g. MiSans w400=330 → w600=450, +120) so a
-/// heading lands on the weight the system itself uses; devices without an axis
-/// table fall back to the linear CSS assumption (w600 = 400 + 200).
+/// device font's own axis table (e.g. MiSans w400=330 → w600=450, +120),
+/// clamped to the conservative caps in [wghtForLogical]; devices without an
+/// axis table fall back to the same capped linear assumption.
 /// Returns null when the device exposes no system weight, so the existing
 /// [TextStyle.fontWeight] still applies.
 List<FontVariation>? wghtVariations(double logicalWeight) {
