@@ -82,7 +82,7 @@ lib/
 
 | Path | Purpose |
 |------|---------|
-| `pubspec.yaml` | Dependencies, version (2.0.2+59), assets |
+| `pubspec.yaml` | Dependencies, version (2.0.3+60), assets |
 | `android/app/build.gradle` | Android build config: compileSdk 36, targetSdk 36, minSdk 24, Java 21 |
 | `vendor/kyant_glass/` | Vendored Flutter port of Kyant Liquid Glass (Apache-2.0), referenced via `path:` in pubspec; do not replace with a git dependency |
 | `android/key.properties` | Release signing config (not committed in upstream) |
