@@ -139,5 +139,11 @@
   "swipeNav": "左右滑动切换文章",
   "readingBehavior": "阅读行为",
   "searchHistory": "搜索历史",
-  "clearAll": "清除全部"
+  "clearAll": "清除全部",
+  "checkUpdate": "检查更新",
+  "checkingUpdate": "正在检查...",
+  "alreadyLatestVersion": "已是最新版本",
+  "newVersionFound": "发现新版本",
+  "viewRelease": "前往查看",
+  "updateCheckFailed": "检查更新失败，请检查网络连接"
 }

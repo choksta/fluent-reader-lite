@@ -139,5 +139,11 @@
   "swipeNav": "Swipe to switch articles",
   "readingBehavior": "Reading behavior",
   "searchHistory": "Search history",
-  "clearAll": "Clear all"
+  "clearAll": "Clear all",
+  "checkUpdate": "Check for updates",
+  "checkingUpdate": "Checking...",
+  "alreadyLatestVersion": "You're on the latest version",
+  "newVersionFound": "New version available",
+  "viewRelease": "View release",
+  "updateCheckFailed": "Couldn't check for updates. Please check your network connection."
 }
