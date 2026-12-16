@@ -179,7 +179,7 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
                         style: TextStyle(
                           color: CupertinoColors.label.resolveFrom(context),
                           fontWeight: FontWeight.bold,
-                          fontVariations: wghtVariations(700),
+                          fontVariations: wghtVariations(600),
                         ),
                       ),
                       Padding(padding: EdgeInsets.only(bottom: 6)),

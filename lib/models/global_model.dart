@@ -58,6 +58,10 @@ class GlobalModel with ChangeNotifier {
   }
 
   double? get textScale => _textScale;
+
+  /// Rebuild listeners after an out-of-band setting change (system font
+  /// weight refreshed on resume); carries no data change.
+  void touch() => notifyListeners();
   set textScale(double? value) {
     if (_textScale != value) {
       _textScale = value;

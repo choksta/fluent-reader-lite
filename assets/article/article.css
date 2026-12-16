@@ -131,3 +131,15 @@ article pre {
     white-space: pre-wrap;
     word-break: break-all;
 }
+
+/* System font weight (vars set by article.js from the device font axis table).
+   font-variation-settings overrides font-weight for the wght axis, so bold
+   elements need their own rule or they would flatten to the body weight. */
+html.sys-wght {
+    font-variation-settings: 'wght' var(--wght-body);
+}
+html.sys-wght h1, html.sys-wght h2, html.sys-wght h3, html.sys-wght h4,
+html.sys-wght h5, html.sys-wght h6, html.sys-wght b, html.sys-wght strong,
+html.sys-wght #main > p#title {
+    font-variation-settings: 'wght' var(--wght-bold);
+}

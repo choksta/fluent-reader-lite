@@ -150,6 +150,16 @@ async function renderArticle() {
     if (data.theme !== null) {
         setArticleTheme(data.theme)
     }
+    // Follow the OEM system font weight: body uses the resolved w400 axis,
+    // bold elements use the resolved w800 axis (see article.css .sys-wght).
+    if (data.wghtBody !== null && data.wghtBody !== undefined) {
+        const root = document.documentElement
+        root.style.setProperty("--wght-body", String(data.wghtBody))
+        if (data.wghtBold !== null && data.wghtBold !== undefined) {
+            root.style.setProperty("--wght-bold", String(data.wghtBold))
+        }
+        root.classList.add("sys-wght")
+    }
 
     const article = await getArticle(data)
     const dom = new DOMParser().parseFromString(data.header, "text/html")

@@ -23,6 +23,10 @@ class SourcesModel with ChangeNotifier {
     }
   }
 
+  /// Rebuild listeners after an out-of-band setting change (system font
+  /// weight refreshed on resume) without touching any stored data.
+  void touch() => notifyListeners();
+
   bool has(String? id) => _sources.containsKey(id);
 
   RSSSource? getSource(String? id) => _sources[id] ?? _deleted[id];

@@ -56,7 +56,7 @@ class _SubscriptionItemState extends State<SubscriptionItem> {
       fontSize: AppText.title,
       color: CupertinoColors.label.resolveFrom(context),
       fontWeight: FontWeight.bold,
-      fontVariations: wghtVariations(700),
+      fontVariations: wghtVariations(600),
     );
     final _descStyle = TextStyle(
       fontSize: AppText.title,

@@ -208,6 +208,8 @@ class _ArticleItemState extends State<ArticleItem> {
     final _titleStyle = TextStyle(
       fontSize: AppText.title,
       fontWeight: FontWeight.w600,
+      // Logical w600: the delta comes from the device font's own axis table
+      // (MiSans: w400=330 → w600=450), matching the system's bold weight.
       fontVariations: wghtVariations(600),
       color: Global.feedsModel!.dimRead && widget.item.hasRead
           ? CupertinoColors.secondaryLabel.resolveFrom(context)

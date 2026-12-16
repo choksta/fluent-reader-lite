@@ -17,6 +17,7 @@ import 'package:fluent_reader_lite/utils/article.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
+import 'package:fluent_reader_lite/utils/system_font_weight.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -254,6 +255,7 @@ class ArticlePageState extends State<ArticlePage> {
             if (mounted && _rawWebPage) {
               _injectRawPagePadding();
               _injectRawScrollHook();
+              _injectRawFontWeight();
             }
           },
           onPageFinished: (_) {
@@ -266,6 +268,7 @@ class ArticlePageState extends State<ArticlePage> {
               _injectRawPagePadding();
             }
             if (mounted && _rawWebPage) _injectRawScrollHook();
+            if (mounted && _rawWebPage) _injectRawFontWeight();
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true) {
@@ -343,6 +346,60 @@ class ArticlePageState extends State<ArticlePage> {
       'e.setAttribute("data-bar-shifted","1");}}}'
       'var m=0,u=setInterval(function(){shift();if(++m>20)clearInterval(u)},100);})();',
     );
+  }
+
+  /// Raw publisher pages are rendered by the WebView's own CSS, so their text
+  /// does not inherit Flutter's system-weight handling. Inject matching
+  /// `font-variation-settings` rules: body text follows the system base, and
+  /// the common bold tags follow the system's bold level.
+  void _injectRawFontWeight() {
+    if (!mounted) return;
+    final body = wghtForLogical(400);
+    if (body == null) {
+      _controller?.runJavaScript(
+        '(function(){var s=document.getElementById("frlite-wght");'
+        'if(s)s.remove();})();',
+      );
+      return;
+    }
+    final bold = wghtForLogical(700) ?? body;
+    final css = 'html{font-variation-settings:"wght" ${body.toInt()} !important}'
+        'b,strong,h1,h2,h3,h4,h5,h6{font-variation-settings:"wght" ${bold.toInt()} !important}';
+    _controller?.runJavaScript(
+      '(function(){var css=`$css`;'
+      'function apply(){var d=document.documentElement;if(!d)return false;'
+      'var s=document.getElementById("frlite-wght");'
+      'if(!s){s=document.createElement("style");s.id="frlite-wght";'
+      '(document.head||d).appendChild(s);}'
+      's.textContent=css;return true;}'
+      'if(!apply()){var n=0,t=setInterval(function(){'
+      'if(apply()||++n>40)clearInterval(t)},100);}'
+      '})();',
+    );
+  }
+
+  /// Re-apply the system font weight to the open article after it changed
+  /// while the app was in the background (the WebView never inherits
+  /// Flutter's text styles). Template pages update their CSS variables in
+  /// place instead of reloading, preserving scroll position and any fetched
+  /// full-content HTML.
+  void onSystemWghtChanged() {
+    final target = _target;
+    if (target == null) return;
+    if (target == SourceOpenTarget.Local ||
+        target == SourceOpenTarget.FullContent) {
+      final body = wghtForLogical(400);
+      final bold = wghtForLogical(800);
+      final js = body == null
+          ? 'document.documentElement.classList.remove("sys-wght")'
+          : '(function(){var r=document.documentElement;'
+              'r.style.setProperty("--wght-body","${body.toInt()}");'
+              '${bold == null ? '' : 'r.style.setProperty("--wght-bold","${bold.toInt()}");'}'
+              'r.classList.add("sys-wght");})()';
+      _controller?.runJavaScript(js);
+    } else {
+      _injectRawFontWeight();
+    }
   }
 
   void _setLoadState(int currId, _ArticleLoadState state) {
@@ -436,6 +493,8 @@ class ArticlePageState extends State<ArticlePage> {
         'swipeNavigation': Store.getSwipeNav(),
         'contentTopInset': contentTopInset,
         'contentBottomInset': contentBottomInset,
+        'wghtBody': wghtForLogical(400),
+        'wghtBold': wghtForLogical(800),
       });
       final controller = await getNewWebviewController();
       if (!mounted || currId != requestId) return;

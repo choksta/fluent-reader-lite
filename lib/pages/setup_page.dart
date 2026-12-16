@@ -39,7 +39,7 @@ class SetupPage extends StatelessWidget {
       color: CupertinoColors.label.resolveFrom(context),
       fontSize: AppText.hero,
       fontWeight: FontWeight.bold,
-      fontVariations: wghtVariations(700),
+      fontVariations: wghtVariations(600),
       height: 1.5,
     );
     final top = embedded

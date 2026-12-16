@@ -6,20 +6,88 @@ import 'package:android_system_font_weight/android_system_font_weight.dart';
 /// OEM ROM's font settings (HyperOS/MIUI, ColorOS, OriginOS, MagicOS).
 ///
 /// Flutter's text stack ignores that setting, so native apps and this app would
-/// otherwise render text at different weights. Read once at startup; null on
-/// unsupported platforms/devices (the app then keeps its normal weights).
-final double? systemWght = AndroidSystemFontWeight.getWght();
+/// otherwise render text at different weights. Read at startup and refreshed
+/// when the app returns to the foreground; null on unsupported platforms or
+/// devices (the app then keeps its normal weights).
+double? systemWght = _readSystemWght();
+
+/// The device font's own mapping from logical weights (w400, w500, w600, …) to
+/// actual `wght` axis values. It is NOT linear on every OEM: Xiaomi's MiSans
+/// maps w400→330 but w600→450 (+120, not the CSS-assumed +200), so a fixed
+/// delta made headings look far bolder than the system's own bold.
+Map<int, double> _logicalAxis = _readLogicalAxis();
+
+double? _readSystemWght() => AndroidSystemFontWeight.getWght();
+
+Map<int, double> _readLogicalAxis() {
+  return _parseLogicalAxis(AndroidSystemFontWeight.getRawData());
+}
+
+Map<int, double> _parseLogicalAxis(Map<String, String> raw) {
+  // Raw keys look like `font:MiSansVF.ttf#0/w400` with value `wght=330.0`
+  // (or `static` for fonts without a wght axis).
+  final byFont = <String, Map<int, double>>{};
+  for (final entry in raw.entries) {
+    if (!entry.key.startsWith('font:')) continue;
+    final slash = entry.key.lastIndexOf('/');
+    if (slash < 0) continue;
+    final weightPart = entry.key.substring(slash + 1);
+    if (!weightPart.startsWith('w')) continue;
+    final logical = double.tryParse(weightPart.substring(1));
+    if (logical == null) continue;
+    final match = RegExp(r'wght=([0-9.]+)').firstMatch(entry.value);
+    if (match == null) continue;
+    final axis = double.tryParse(match.group(1)!);
+    if (axis == null) continue;
+    final font = entry.key.substring(0, slash);
+    (byFont[font] ??= <int, double>{})[logical.round()] = axis;
+  }
+  // Prefer the family with the most weights (the main CJK family, e.g.
+  // MiSansVF) that also defines the 400 body weight.
+  Map<int, double>? best;
+  for (final axes in byFont.values) {
+    if (!axes.containsKey(400)) continue;
+    if (best == null || axes.length > best.length) best = axes;
+  }
+  return best ?? const <int, double>{};
+}
+
+/// Re-read the system weight and font axis table after returning to the
+/// foreground: OEM font-weight sliders can change while the app is paused.
+/// Returns true when the resolved base weight changed.
+bool refreshSystemWght() {
+  final previous = systemWght;
+  AndroidSystemFontWeight.getRawData(refresh: true);
+  systemWght = _readSystemWght();
+  _logicalAxis = _readLogicalAxis();
+  return previous != systemWght;
+}
+
+/// Resolved `wght` axis value for a logical weight (400 = body, 600/800 = bold
+/// levels), or null when the device exposes no system weight. The WebView
+/// article renderer uses this too, so body text follows the same weight the
+/// Flutter UI does.
+double? wghtForLogical(double logicalWeight) {
+  final base = systemWght;
+  if (base == null) return null;
+  final bodyAxis = _logicalAxis[400];
+  final targetAxis = _logicalAxis[logicalWeight.round()];
+  final delta = (bodyAxis != null && targetAxis != null)
+      ? targetAxis - bodyAxis
+      : logicalWeight - 400;
+  return (base + delta).clamp(100, 900).toDouble();
+}
 
 /// Build a `wght` variation for a logical weight while preserving hierarchy.
 ///
 /// A global `fontVariations` wght overrides `fontWeight`, which would flatten
-/// bold headings to the same weight as body text. Adding the logical delta
-/// (e.g. +200 for a 600 heading over 400 body) keeps the emphasis relative to
-/// the user's chosen base weight. Returns null when the device exposes no
-/// system weight, so the existing [TextStyle.fontWeight] still applies.
+/// bold headings to the same weight as body text. The delta comes from the
+/// device font's own axis table (e.g. MiSans w400=330 → w600=450, +120) so a
+/// heading lands on the weight the system itself uses; devices without an axis
+/// table fall back to the linear CSS assumption (w600 = 400 + 200).
+/// Returns null when the device exposes no system weight, so the existing
+/// [TextStyle.fontWeight] still applies.
 List<FontVariation>? wghtVariations(double logicalWeight) {
-  final base = systemWght;
-  if (base == null) return null;
-  final w = (base + (logicalWeight - 400)).clamp(100, 900).toDouble();
-  return [FontVariation('wght', w)];
+  final w = wghtForLogical(logicalWeight);
+  return w == null ? null : [FontVariation('wght', w)];
 }

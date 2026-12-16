@@ -57,6 +57,18 @@ void main() async {
       }
     }
     if (msg == AppLifecycleState.resumed.toString()) {
+      // OEM font-weight sliders can change while the app is paused; re-read
+      // the system weight and rebuild the text-bearing surfaces if it moved.
+      // The probe is synchronous (~60 ms), so run it after the resume frame
+      // instead of delaying it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (refreshSystemWght()) {
+          Global.feedsModel!.broadcast();
+          Global.sourcesModel!.touch();
+          Global.globalModel!.touch();
+          ArticlePage.state.currentState?.onSystemWghtChanged();
+        }
+      });
       if (Global.server != null) Global.server!.restart();
       if (Global.globalModel!.syncOnStart &&
           DateTime.now().difference(Global.syncModel!.lastSynced).inMinutes >=
