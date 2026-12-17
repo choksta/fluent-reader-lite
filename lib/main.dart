@@ -38,15 +38,19 @@ import 'package:kyant_glass/kyant_glass.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  Store.sp = await SharedPreferences.getInstance();
+  // SharedPreferences and the liquid-glass shaders are independent and both
+  // are needed before the first frame — start them together instead of
+  // waiting for one after the other.
+  final spFuture = SharedPreferences.getInstance();
+  final glassFuture = KyantGlass.precache();
+  Store.sp = await spFuture;
   Global.init();
   // Android 15+ (targetSdk 35+) enforces edge-to-edge with a transparent
   // gesture bar by default. Do not set SystemUIOverlayStyle colors here: on
   // OEM ROMs that manual path repainted the gesture area opaque (verified by
   // pixel sampling). Let the system default handle it, as mature Flutter
   // readers do.
-  // Preload the liquid-glass shaders before the first frame.
-  await KyantGlass.precache();
+  await glassFuture;
   runApp(MyApp());
   SystemChannels.lifecycle.setMessageHandler((msg) async {
     if (msg == AppLifecycleState.paused.toString()) {

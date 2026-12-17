@@ -1,13 +1,13 @@
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:fluent_reader_lite/models/item.dart';
 import 'package:fluent_reader_lite/models/service.dart';
 import 'package:fluent_reader_lite/models/source.dart';
+import 'package:fluent_reader_lite/utils/feed_parser.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
-import 'package:html/dom.dart' show Document;
-import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 import 'package:tuple/tuple.dart';
 import 'package:xml/xml.dart' as xml;
@@ -97,7 +97,7 @@ class LocalServiceHandler extends ServiceHandler {
       throw Exception("HTTP ${response.statusCode}");
     }
     final doc = xml.XmlDocument.parse(_decode(response));
-    final title = _textOf(doc.rootElement, ["title"]);
+    final title = textOf(doc.rootElement, ["title"]);
     if (title != null && title.trim().isNotEmpty) return title.trim();
     throw Exception("Not a valid RSS/Atom feed (no title)");
   }
@@ -185,8 +185,13 @@ class LocalServiceHandler extends ServiceHandler {
         return const <RSSItem>[];
       }
 
-      final doc = xml.XmlDocument.parse(_decode(response));
-      final parsed = _parseFeed(doc, source, limit);
+      // Parse the feed in a background isolate: a sync while the user is
+      // scrolling must not parse XML/HTML for every source on the UI thread.
+      final xmlText = _decode(response);
+      final sourceId = source.id;
+      final parsed = await Isolate.run(
+        () => parseFeed(xmlText, sourceId, limit),
+      );
 
       final existingRows = await Global.db!.query(
         "items",
@@ -258,175 +263,6 @@ class LocalServiceHandler extends ServiceHandler {
       where: "sid = ?",
       whereArgs: [sid],
     );
-  }
-
-  List<RSSItem> _parseFeed(xml.XmlDocument doc, RSSSource source, int limit) {
-    final root = doc.rootElement;
-    final isAtom = root.name.local == "feed";
-    final entries = _elements(root, isAtom ? ["entry"] : ["item"]).take(limit);
-
-    final items = <RSSItem>[];
-    for (final entry in entries) {
-      final title = _textOf(entry, ["title"]) ?? "(untitled)";
-      final link = isAtom
-          ? _atomLink(entry)
-          : (_textOf(entry, ["link"]) ?? _textOf(entry, ["guid"]));
-      final guid = _textOf(entry, ["guid", "id"]) ?? link ?? title;
-      final id = "${source.id}::$guid";
-
-      String content = "";
-      for (final name in ["encoded", "content", "description", "summary"]) {
-        final v = _textOf(entry, [name]);
-        if (v != null && v.trim().isNotEmpty) {
-          content = v;
-          break;
-        }
-      }
-      final dom = html_parser.parse(content);
-      final snippet = (dom.documentElement?.text ?? "").trim();
-
-      final dateRaw = isAtom
-          ? (_textOf(entry, ["published"]) ?? _textOf(entry, ["updated"]))
-          : (_textOf(entry, ["pubDate", "date", "updated"]));
-      final date = _parseDate(dateRaw);
-      final creator = _textOf(entry, ["creator", "author", "name"]);
-
-      final item = RSSItem(
-        id: id,
-        source: source.id,
-        title: _stripCdata(title),
-        link: link ?? "",
-        date: date,
-        content: content,
-        snippet: snippet,
-        creator: creator == null ? null : _stripCdata(creator),
-        hasRead: false,
-        starred: false,
-      );
-
-      // Reuse the DOM already parsed above instead of parsing the content a
-      // second time just to find the thumbnail.
-      final thumb = _attrOf(entry, ["url"], ["enclosure", "thumbnail", "content"]) ??
-          _firstImageUrl(dom);
-      if (thumb != null) item.thumb = thumb;
-      items.add(item);
-    }
-    return items;
-  }
-
-  String? _atomLink(xml.XmlElement entry) {
-    for (final l in _elements(entry, ["link"])) {
-      final rel = l.getAttribute("rel");
-      if (rel == null || rel == "alternate" || rel == "self") {
-        final href = l.getAttribute("href");
-        if (href != null && href.isNotEmpty) return href;
-      }
-    }
-    return null;
-  }
-
-  Iterable<xml.XmlElement> _elements(xml.XmlNode node, List<String> names) {
-    return node.descendants
-        .whereType<xml.XmlElement>()
-        .where((e) => names.contains(e.name.local));
-  }
-
-  xml.XmlElement? _first(xml.XmlNode node, List<String> names) {
-    for (final e in node.descendants.whereType<xml.XmlElement>()) {
-      if (names.contains(e.name.local)) return e;
-    }
-    return null;
-  }
-
-  String? _textOf(xml.XmlNode node, List<String> names) {
-    final e = _first(node, names);
-    if (e == null) return null;
-    final t = e.text.trim();
-    return t.isEmpty ? null : t;
-  }
-
-  String? _attrOf(
-    xml.XmlNode node,
-    List<String> attrs,
-    List<String> elementNames,
-  ) {
-    for (final e in _elements(node, elementNames)) {
-      for (final a in attrs) {
-        final v = e.getAttribute(a);
-        if (v != null && v.isNotEmpty && v.startsWith("http")) return v;
-      }
-    }
-    return null;
-  }
-
-  String? _firstImageUrl(Document dom) {
-    for (final img in dom.querySelectorAll("img")) {
-      final src = img.attributes["src"];
-      if (src != null && src.startsWith("http")) return src;
-    }
-    return null;
-  }
-
-  String _stripCdata(String s) {
-    if (s.startsWith("<![CDATA[") && s.endsWith("]]>")) {
-      return s.substring(9, s.length - 3).trim();
-    }
-    return s;
-  }
-
-  DateTime _parseDate(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return DateTime.now();
-    final s = raw.trim();
-    final iso = DateTime.tryParse(s);
-    if (iso != null) return iso.toLocal();
-
-    final rfc = RegExp(
-      r"^\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s*(.*)$",
-    ).firstMatch(s);
-    if (rfc != null) {
-      const months = {
-        "Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6,
-        "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12,
-      };
-      final day = int.parse(rfc.group(1)!);
-      final month = months[rfc.group(2)!] ?? 1;
-      final year = int.parse(rfc.group(3)!);
-      final hour = int.parse(rfc.group(4)!);
-      final minute = int.parse(rfc.group(5)!);
-      final second = int.parse(rfc.group(6)!);
-      final zone = rfc.group(7)!.trim();
-      // Build the wall-clock time as UTC, then apply the source timezone offset
-      // and convert to the device's local zone. Using DateTime (local) here
-      // would mislabel GMT feeds — e.g. 06:12 GMT shown as 06:12 local instead
-      // of 14:12 Beijing time.
-      final tz = RegExp(r"^([+-])(\d{2}):?(\d{2})$").firstMatch(zone);
-      if (tz != null) {
-        final sign = tz.group(1)! == "+" ? 1 : -1;
-        final offset = Duration(
-          hours: int.parse(tz.group(2)!) * sign,
-          minutes: int.parse(tz.group(3)!) * sign,
-        );
-        return DateTime.utc(year, month, day, hour, minute, second)
-            .subtract(offset)
-            .toLocal();
-      }
-      // Named zones. IT之家 and RSSHub feeds publish pubDate in GMT (UTC).
-      const namedOffsets = {
-        "GMT": 0, "UTC": 0, "Z": 0, "UT": 0,
-        "EST": -5, "EDT": -4, "CST": -6, "CDT": -5,
-        "MST": -7, "MDT": -6, "PST": -8, "PDT": -7,
-      };
-      final named = namedOffsets[zone.toUpperCase()];
-      if (named != null) {
-        return DateTime.utc(year, month, day, hour, minute, second)
-            .subtract(Duration(hours: named))
-            .toLocal();
-      }
-      // Unknown zone name: fall back to treating the timestamp as UTC rather
-      // than local, which is correct for the vast majority of RSS feeds.
-      return DateTime.utc(year, month, day, hour, minute, second).toLocal();
-    }
-    return DateTime.now();
   }
 
   @override

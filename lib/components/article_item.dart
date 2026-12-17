@@ -41,7 +41,15 @@ class ArticleItem extends StatefulWidget {
 }
 
 class _ArticleItemState extends State<ArticleItem> {
-  bool pressed = false;
+  // Press highlight is isolated in a ValueNotifier so a touch only repaints
+  // the background layer instead of rebuilding the whole row.
+  final ValueNotifier<bool> _pressed = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _pressed.dispose();
+    super.dispose();
+  }
 
   Widget _highlighted(
     String text,
@@ -266,31 +274,23 @@ class _ArticleItemState extends State<ArticleItem> {
     );
     final body = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) {
-        setState(() {
-          pressed = true;
-        });
-      },
-      onTapUp: (_) {
-        setState(() {
-          pressed = false;
-        });
-      },
-      onTapCancel: () {
-        setState(() {
-          pressed = false;
-        });
-      },
+      onTapDown: (_) => _pressed.value = true,
+      onTapUp: (_) => _pressed.value = false,
+      onTapCancel: () => _pressed.value = false,
       onLongPress: _openActionSheet,
       onTap: _openArticle,
       child: Semantics(
         selected: widget.selected,
-        child: ColoredBox(
-          color: pressed
-              ? CupertinoColors.systemGrey4.resolveFrom(context)
-              : widget.selected
-              ? CupertinoColors.systemGrey5.resolveFrom(context)
-              : CupertinoColors.systemBackground.resolveFrom(context),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _pressed,
+          builder: (context, pressed, child) => ColoredBox(
+            color: pressed
+                ? CupertinoColors.systemGrey4.resolveFrom(context)
+                : widget.selected
+                ? CupertinoColors.systemGrey5.resolveFrom(context)
+                : CupertinoColors.systemBackground.resolveFrom(context),
+            child: child,
+          ),
           child: Column(
             children: [
               Padding(

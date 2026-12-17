@@ -10,6 +10,17 @@ class TimeText extends StatelessWidget {
 
   TimeText(this.date, {this.style, Key? key}) : super(key: key);
 
+  // Creating a DateFormat loads locale symbols and parses the pattern; doing
+  // it per row on every list build is measurable while scrolling. Cache one
+  // formatter per (pattern, locale).
+  static final Map<String, DateFormat> _formats = {};
+
+  static DateFormat _format(String pattern, String locale) =>
+      _formats.putIfAbsent(
+        '$locale|$pattern',
+        () => DateFormat(pattern, locale),
+      );
+
   @override
   Widget build(BuildContext context) {
     final d = date;
@@ -29,6 +40,6 @@ class TimeText extends StatelessWidget {
     } else {
       pattern = 'yyyy/M/d';
     }
-    return Text(DateFormat(pattern, locale).format(d), style: style);
+    return Text(_format(pattern, locale).format(d), style: style);
   }
 }

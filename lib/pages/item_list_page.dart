@@ -607,7 +607,9 @@ class _ItemListPageState extends State<ItemListPage> {
                     );
                   },
                 );
-              }, childCount: feed.iids.length),
+              }, childCount: feed.iids.length,
+                  // Rows keep no state worth preserving while off-screen.
+                  addAutomaticKeepAlives: false),
             );
           },
         );
