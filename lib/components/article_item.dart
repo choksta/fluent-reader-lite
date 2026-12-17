@@ -173,7 +173,9 @@ class _ArticleItemState extends State<ArticleItem> {
         );
         break;
       case ItemSwipeOption.Share:
-        SharePlus.instance.share(ShareParams(uri: Uri.parse(widget.item.link)));
+        SharePlus.instance.share(
+          ShareParams(text: "${widget.item.title}\n${widget.item.link}"),
+        );
         break;
       case ItemSwipeOption.OpenMenu:
         widget.openActionSheet(widget.item);

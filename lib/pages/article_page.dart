@@ -744,7 +744,7 @@ class ArticlePageState extends State<ArticlePage> {
                                 as RenderBox;
                         SharePlus.instance.share(
                           ShareParams(
-                            uri: Uri.parse(item.link),
+                            text: "${item.title}\n${item.link}",
                             sharePositionOrigin:
                                 button.localToGlobal(Offset.zero) & button.size,
                           ),

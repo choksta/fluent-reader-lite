@@ -404,7 +404,7 @@ class _ItemListPageState extends State<ItemListPage> {
                 final media = MediaQuery.of(context);
                 SharePlus.instance.share(
                   ShareParams(
-                    uri: Uri.parse(item.link),
+                    text: "${item.title}\n${item.link}",
                     sharePositionOrigin: Rect.fromLTWH(
                       160,
                       media.size.height - media.padding.bottom,
