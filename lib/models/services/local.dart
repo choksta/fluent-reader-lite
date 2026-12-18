@@ -37,13 +37,27 @@ class LocalServiceHandler extends ServiceHandler {
   static const _concurrency = 6;
 
   /// Set by SyncModel for manual refreshes so all sources are rechecked.
+  /// Also disables conditional headers (a manual refresh must get a fresh
+  /// 200; a stale CDN ETag would otherwise answer 304 and fetch nothing).
   bool forceFetch = false;
+
+  /// Set by SyncModel for resume / cold-start syncs: bypasses the per-source
+  /// [RSSSource.refreshMinutes] throttle so the resume refresh is never a
+  /// no-op, but keeps the ETag / Last-Modified conditional headers so an
+  /// unchanged feed answers 304 (cheap, and no full re-download).
+  bool bypassThrottle = false;
 
   /// True when this sync actually issued at least one network request.
   /// SyncModel uses it to avoid advancing `lastSynced` on a no-op sync where
   /// every source was skipped by the throttle — otherwise the apparent sync
   /// time keeps moving forward and delays the next real refresh.
   bool lastFetchIssuedRequest = false;
+
+  /// True when at least one source returned a usable response (a parsed 2xx
+  /// or a 304) during this sync. SyncModel only advances `lastSynced` when
+  /// this is set: an all-failed sync (e.g. sockets dead after a long
+  /// background) must not restart the 10-minute resume gate.
+  bool lastFetchSucceeded = false;
 
   /// Number of sources that threw during this sync. Callers that add a single
   /// source can use this to tell "saved but fetch failed" from "loaded fine".
@@ -121,6 +135,7 @@ class LocalServiceHandler extends ServiceHandler {
   @override
   Future<List<RSSItem>> fetchItems() async {
     lastFetchIssuedRequest = false;
+    lastFetchSucceeded = false;
     lastFailedSources = 0;
     final sourceMaps = await Global.db!.query("sources");
     final limit = Store.sp.getInt(_keyFetchLimit) ?? 100;
@@ -159,8 +174,11 @@ class LocalServiceHandler extends ServiceHandler {
       final lastModified = map["lastModified"] as String?;
 
       // Throttle: skip sources fetched recently unless this is a manual
-      // refresh. refreshMinutes == 0 means "every sync" (no throttle).
-      if (!forceFetch && lastFetched > 0 && source.refreshMinutes > 0) {
+      // refresh or a resume sync. refreshMinutes == 0 means "every sync".
+      if (!forceFetch &&
+          !bypassThrottle &&
+          lastFetched > 0 &&
+          source.refreshMinutes > 0) {
         final elapsed = DateTime.now().difference(
           DateTime.fromMillisecondsSinceEpoch(lastFetched),
         ).inMinutes;
@@ -178,6 +196,7 @@ class LocalServiceHandler extends ServiceHandler {
       // 304 Not Modified: the server confirmed no new content. Update the
       // timestamp only and skip parsing/transfer entirely.
       if (response.statusCode == 304) {
+        lastFetchSucceeded = true;
         await _updateFetchMeta(source.id, DateTime.now(), etag, lastModified);
         return const <RSSItem>[];
       }
@@ -192,6 +211,7 @@ class LocalServiceHandler extends ServiceHandler {
       final parsed = await Isolate.run(
         () => parseFeed(xmlText, sourceId, limit),
       );
+      lastFetchSucceeded = true;
 
       final existingRows = await Global.db!.query(
         "items",

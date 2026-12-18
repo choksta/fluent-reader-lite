@@ -85,7 +85,16 @@ abstract class Global {
     }
     await sourcesModel!.init();
     await feedsModel!.all.init();
-    if (globalModel!.syncOnStart) await syncModel!.syncWithService();
+    if (globalModel!.syncOnStart) {
+      await syncModel!.syncWithService(bypassThrottle: true);
+      // On a cold start right after the phone wakes, the network stack may not
+      // be ready yet and every fetch fails. Retry once shortly after instead of
+      // leaving the list stale until the user pulls to refresh.
+      if (!syncModel!.lastSyncSuccess) {
+        await Future.delayed(const Duration(seconds: 5));
+        await syncModel!.syncWithService(bypassThrottle: true);
+      }
+    }
     Utils.cleanupImageCache();
   }
 

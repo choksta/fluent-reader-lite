@@ -17,7 +17,7 @@ class RSSSource {
   String? etag;
   String? lastModified;
   /// Per-source fetch interval in minutes (0 = every sync).
-  int refreshMinutes = 15;
+  int refreshMinutes = 10;
 
   RSSSource(this.id, this.url, this.name);
 
@@ -88,7 +88,7 @@ class RSSSource {
       map["lastFetched"] ?? 0,
       map["etag"],
       map["lastModified"],
-      map["refreshMinutes"] ?? 15,
+      map["refreshMinutes"] ?? 10,
     );
   }
 }

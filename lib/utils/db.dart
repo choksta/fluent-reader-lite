@@ -6,7 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 abstract class DatabaseHelper {
   static final _dbName = "frlite.db";
-  static final _dbVersion = 6;
+  static final _dbVersion = 7;
 
   static Database? _database;
 
@@ -36,7 +36,7 @@ abstract class DatabaseHelper {
         lastFetched INTEGER NOT NULL DEFAULT 0,
         etag TEXT,
         lastModified TEXT,
-        refreshMinutes INTEGER NOT NULL DEFAULT 15
+        refreshMinutes INTEGER NOT NULL DEFAULT 10
       );
     ''');
     await db.execute('''
@@ -129,6 +129,14 @@ abstract class DatabaseHelper {
         );
       }
       await batch.commit(noResult: true);
+    }
+    if (oldVersion < 7) {
+      // The default per-source fetch interval dropped from 15 to 10 minutes
+      // (matches the 10-minute resume sync gate). Migrate rows still on the
+      // old default so existing subscriptions refresh on the new cadence.
+      await db.execute(
+        "UPDATE sources SET refreshMinutes = 10 WHERE refreshMinutes = 15;",
+      );
     }
   }
 }

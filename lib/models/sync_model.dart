@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fluent_reader_lite/models/services/local.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
@@ -6,6 +8,9 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 class SyncModel with ChangeNotifier {
   bool hasService = Global.service != null;
   bool syncing = false;
+  bool _pendingSync = false;
+  bool _pendingForce = false;
+  bool _pendingBypassThrottle = false;
   bool _lastSyncSuccess = Store.sp.getBool(StoreKeys.LAST_SYNC_SUCCESS) ?? true;
   DateTime _lastSynced = DateTime.fromMillisecondsSinceEpoch(
     Store.sp.getInt(StoreKeys.LAST_SYNCED) ?? 0
@@ -50,8 +55,24 @@ class SyncModel with ChangeNotifier {
     Store.sp.setInt(StoreKeys.LAST_SYNCED, value.millisecondsSinceEpoch);
   }
 
-  Future<void> syncWithService({bool force = false}) async {
-    if (syncing || Global.service == null) return;
+  /// [force]: manual pull-to-refresh — bypasses the per-source throttle AND
+  /// sends no conditional headers (must fetch a fresh 200).
+  /// [bypassThrottle]: resume / cold-start sync — bypasses the throttle but
+  /// keeps the ETag / Last-Modified conditional request (unchanged feeds 304).
+  Future<void> syncWithService({
+    bool force = false,
+    bool bypassThrottle = false,
+  }) async {
+    if (Global.service == null) return;
+    if (syncing) {
+      // A resume/manual request arriving while a sync is in flight (e.g. one
+      // frozen together with the app in the background) must not be dropped:
+      // queue it and run again as soon as the current sync finishes.
+      _pendingSync = true;
+      _pendingForce = _pendingForce || force;
+      _pendingBypassThrottle = _pendingBypassThrottle || bypassThrottle;
+      return;
+    }
     syncing = true;
     notifyListeners();
     try {
@@ -59,17 +80,31 @@ class SyncModel with ChangeNotifier {
       if (Global.service is LocalServiceHandler) {
         final local = Global.service as LocalServiceHandler;
         local.forceFetch = force;
+        local.bypassThrottle = bypassThrottle;
         // Reset before any work: if updateSources()/syncItems() throws before
         // fetchItems() runs, the finally must not advance lastSynced using a
         // stale flag left over from a previous sync.
         local.lastFetchIssuedRequest = false;
+        local.lastFetchSucceeded = false;
         local.lastFailedSources = 0;
       }
       await Global.service!.reauthenticate();
       await Global.sourcesModel!.updateSources();
       await Global.itemsModel!.syncItems();
       await Global.itemsModel!.fetchItems();
-      lastSyncSuccess = true;
+      final local = Global.service is LocalServiceHandler
+          ? Global.service as LocalServiceHandler
+          : null;
+      if (local != null &&
+          local.lastFetchIssuedRequest &&
+          !local.lastFetchSucceeded) {
+        // Every attempted source failed (dead sockets after a long background,
+        // network not ready yet). Treat as a failed sync so the resume path
+        // tries again instead of counting this as a fresh sync time.
+        lastSyncSuccess = false;
+      } else {
+        lastSyncSuccess = true;
+      }
     } catch (exp) {
       lastSyncSuccess = false;
       Store.setErrorLog(exp.toString());
@@ -82,16 +117,31 @@ class SyncModel with ChangeNotifier {
       if (Global.service is LocalServiceHandler) {
         final local = Global.service as LocalServiceHandler;
         local.forceFetch = false;
-        // Only advance lastSynced when a real network request went out. A sync
-        // where every local source was throttled must not reset the clock —
-        // doing so hid the real fetch time and delayed the next refresh by a
-        // full throttle window.
-        if (local.lastFetchIssuedRequest) lastSynced = DateTime.now();
+        local.bypassThrottle = false;
+        // Only advance lastSynced when a request actually succeeded. A sync
+        // where every source was throttled, or where every request failed
+        // (e.g. sockets killed while backgrounded), must not reset the clock —
+        // doing so hid the real fetch time and delayed the next refresh by the
+        // full 10-minute resume gate / throttle window.
+        if (local.lastFetchIssuedRequest && local.lastFetchSucceeded) {
+          lastSynced = DateTime.now();
+        }
       } else {
         lastSynced = DateTime.now();
       }
       syncing = false;
       notifyListeners();
+      if (_pendingSync) {
+        final pendingForce = _pendingForce;
+        final pendingBypass = _pendingBypassThrottle;
+        _pendingSync = false;
+        _pendingForce = false;
+        _pendingBypassThrottle = false;
+        scheduleMicrotask(() => syncWithService(
+              force: pendingForce,
+              bypassThrottle: pendingBypass,
+            ));
+      }
     }
   }
 }

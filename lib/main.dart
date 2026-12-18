@@ -74,10 +74,24 @@ void main() async {
         }
       });
       if (Global.server != null) Global.server!.restart();
+      final syncModel = Global.syncModel!;
       if (Global.globalModel!.syncOnStart &&
-          DateTime.now().difference(Global.syncModel!.lastSynced).inMinutes >=
-              10) {
-        Global.syncModel!.syncWithService();
+          (DateTime.now().difference(syncModel.lastSynced).inMinutes >= 10 ||
+              !syncModel.lastSyncSuccess)) {
+        // Not awaited: runs in the background. If the app just came back the
+        // network may not be ready yet, so retry once after a short pause when
+        // the first attempt fails. An interrupted sync left over from before
+        // the background is queued inside SyncModel and runs right after.
+        () async {
+          await syncModel.syncWithService(bypassThrottle: true);
+          if (!syncModel.lastSyncSuccess &&
+              Global.globalModel!.syncOnStart) {
+            await Future.delayed(const Duration(seconds: 5));
+            if (Global.globalModel!.syncOnStart) {
+              await syncModel.syncWithService(bypassThrottle: true);
+            }
+          }
+        }();
       }
     }
     return null;
