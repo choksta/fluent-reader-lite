@@ -212,12 +212,80 @@ class Store {
     sp.setString(StoreKeys.READ_POSITIONS, jsonEncode(positions));
   }
 
+  /// Drop stored positions for articles that were deleted or expired. Also
+  /// removes the raw-webpage entries ("raw:<iid>").
+  static void removeReadPositions(Iterable<String> iids) {
+    final positions = _readPositions();
+    var changed = false;
+    for (final iid in iids) {
+      if (positions.remove(iid) != null) changed = true;
+      if (positions.remove('raw:$iid') != null) changed = true;
+    }
+    if (changed) sp.setString(StoreKeys.READ_POSITIONS, jsonEncode(positions));
+  }
+
+  /// Clear all reading memory: article positions and list scroll offsets.
+  /// Read/starred state lives in the database and is left untouched.
+  static void clearReadingMemory() {
+    sp.remove(StoreKeys.READ_POSITIONS);
+    sp.remove(_feedScrollKey);
+    sp.remove(_pageScrollKey);
+  }
+
   // ---- Feed list scroll memory ----
-  // Stored per feed key ("all" or the joined source ids) as a pixel offset.
+  // Stored per feed key ("all" or the sorted source ids). The pixel offset is
+  // the fallback; the anchor (id of the article at the viewport top + its top
+  // offset relative to the viewport, <= 0) lets the restore land on the same
+  // article even after new articles were inserted above it.
   static const _feedScrollKey = "feedScroll";
 
-  static Map<String, double> _feedScrollAll() {
+  static Map<String, dynamic> _feedScrollAll() {
     final stored = sp.getString(_feedScrollKey);
+    if (stored == null) return <String, dynamic>{};
+    try {
+      final parsed = jsonDecode(stored) as Map<String, dynamic>;
+      return Map<String, dynamic>.from(parsed);
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+
+  static FeedScrollPos? getFeedScroll(String key) {
+    final entry = _feedScrollAll()[key];
+    if (entry is num) {
+      // Legacy format: a bare pixel offset.
+      return entry > 0 ? FeedScrollPos(pixel: entry.toDouble()) : null;
+    }
+    if (entry is Map) {
+      final pixel = (entry["p"] as num?)?.toDouble() ?? 0;
+      return FeedScrollPos(
+        pixel: pixel,
+        anchor: entry["a"] as String?,
+        anchorOffset: (entry["o"] as num?)?.toDouble() ?? 0,
+      );
+    }
+    return null;
+  }
+
+  static void setFeedScroll(String key, FeedScrollPos pos) {
+    final all = _feedScrollAll();
+    if (pos.pixel <= 1) {
+      all.remove(key);
+    } else {
+      all[key] = {
+        "p": pos.pixel,
+        if (pos.anchor != null) "a": pos.anchor,
+        "o": pos.anchorOffset,
+      };
+    }
+    sp.setString(_feedScrollKey, jsonEncode(all));
+  }
+
+  // ---- Generic page scroll memory (subscription list) ----
+  static const _pageScrollKey = "pageScroll";
+
+  static Map<String, double> _pageScrollAll() {
+    final stored = sp.getString(_pageScrollKey);
     if (stored == null) return <String, double>{};
     try {
       final parsed = jsonDecode(stored) as Map<String, dynamic>;
@@ -227,18 +295,16 @@ class Store {
     }
   }
 
-  static double getFeedScroll(String key) {
-    return _feedScrollAll()[key] ?? 0;
-  }
+  static double getPageScroll(String key) => _pageScrollAll()[key] ?? 0;
 
-  static void setFeedScroll(String key, double offset) {
-    final all = _feedScrollAll();
+  static void setPageScroll(String key, double offset) {
+    final all = _pageScrollAll();
     if (offset <= 1) {
       all.remove(key);
     } else {
       all[key] = offset;
     }
-    sp.setString(_feedScrollKey, jsonEncode(all));
+    sp.setString(_pageScrollKey, jsonEncode(all));
   }
 
   static String getErrorLog() {
@@ -247,4 +313,17 @@ class Store {
   static void setErrorLog(String value) {
     sp.setString(StoreKeys.ERROR_LOG, value);
   }
+}
+
+/// Saved feed scroll state: a pixel fallback plus an anchor article id and its
+/// top offset relative to the viewport (negative when partially scrolled past).
+class FeedScrollPos {
+  final double pixel;
+  final String? anchor;
+  final double anchorOffset;
+  const FeedScrollPos({
+    required this.pixel,
+    this.anchor,
+    this.anchorOffset = 0,
+  });
 }

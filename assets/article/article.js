@@ -65,49 +65,92 @@ function scrollFraction() {
     return Math.min(1, Math.max(0, el.scrollTop / max))
 }
 
-// Restore the last read position, then re-apply once images settle (they can
-// change document height after first paint). Stop re-applying once the reader
-// scrolls on their own.
+// Restore the last read position. Images load asynchronously and change the
+// document height after first paint, so keep re-applying while the height
+// settles (ResizeObserver + load) until the reader touches the page. Our own
+// scrollTop assignment fires scroll events too — ignore those by remembering
+// the value we set and only treating a real move away from it as user input.
 function restoreScrollPosition(fraction) {
     if (!fraction || fraction <= 0.01) return
-    let userScrolled = false
+    let stopped = false
+    let lastApplied = -1
+    let observer = null
+    let finishTimer = 0
     const apply = () => {
-        if (userScrolled) return
+        if (stopped) return
         const el = scrollingElement()
         const max = el.scrollHeight - el.clientHeight
-        if (max > 0) el.scrollTop = Math.round(max * fraction)
+        if (max <= 0) return
+        // Flag our programmatic scroll so the bar-hiding delta ignores it.
+        window.__frliteRestoring = true
+        clearTimeout(window.__frliteRestoreFlagTimer)
+        window.__frliteRestoreFlagTimer =
+            setTimeout(() => { window.__frliteRestoring = false }, 200)
+        el.scrollTop = Math.round(max * fraction)
+        lastApplied = el.scrollTop
     }
-    const onUserScroll = () => { userScrolled = true }
-    window.addEventListener("scroll", onUserScroll, { passive: true, once: true })
+    const cleanup = () => {
+        if (stopped) return
+        stopped = true
+        window.removeEventListener("scroll", onScroll)
+        window.removeEventListener("touchstart", onInput, true)
+        window.removeEventListener("wheel", onInput, true)
+        window.removeEventListener("keydown", onInput, true)
+        if (observer) observer.disconnect()
+        clearTimeout(finishTimer)
+    }
+    const onInput = () => { lastApplied = -1; cleanup() }
+    const onScroll = () => {
+        if (lastApplied < 0 ||
+            Math.abs(scrollingElement().scrollTop - lastApplied) > 2) {
+            lastApplied = -1
+            cleanup()
+        }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("touchstart", onInput, { capture: true, passive: true })
+    window.addEventListener("wheel", onInput, { capture: true, passive: true })
+    window.addEventListener("keydown", onInput, true)
     requestAnimationFrame(apply)
     window.addEventListener("load", () => setTimeout(apply, 200), { once: true })
-    setTimeout(() => { window.removeEventListener("scroll", onUserScroll); apply() }, 600)
+    if (typeof ResizeObserver !== "undefined") {
+        observer = new ResizeObserver(() => apply())
+        observer.observe(document.documentElement)
+        if (document.body) observer.observe(document.body)
+    }
+    finishTimer = setTimeout(cleanup, 10000)
 }
 
-// Report scroll position (throttled) and mark the article read once the reader
-// reaches the end — or immediately if the whole article fits on one screen.
-function setupScrollTracking() {
+// Report scroll position (throttled) and the bar-hiding delta. These always
+// run so position memory works regardless of the scroll-to-read setting; only
+// the read mark below is gated on trackRead.
+function setupScrollTracking(trackRead) {
     let sentRead = false
     let lastSave = 0
     let lastY = null
     const markRead = () => {
-        if (sentRead) return
+        if (sentRead || !trackRead) return
         sentRead = true
         postStatus("read")
     }
     const checkShort = () => {
+        if (!trackRead) return
         const el = scrollingElement()
         if (el.scrollHeight - el.clientHeight <= 4) markRead()
     }
-    requestAnimationFrame(checkShort)
-    window.addEventListener("load", () => setTimeout(checkShort, 300), { once: true })
+    if (trackRead) {
+        requestAnimationFrame(checkShort)
+        window.addEventListener("load", () => setTimeout(checkShort, 300), { once: true })
+    }
 
     window.addEventListener("scroll", () => {
         const el = scrollingElement()
         const y = el.scrollTop
         // Unthrottled and tiny: the native bar mirrors this delta so it hides
         // in sync with the finger instead of jumping after the 400ms save tick.
-        if (lastY !== null) postStatus("scrollDelta:" + (y - lastY).toFixed(1))
+        if (lastY !== null && y !== lastY && !window.__frliteRestoring) {
+            postStatus("scrollDelta:" + (y - lastY).toFixed(1))
+        }
         lastY = y
         const f = scrollFraction()
         const now = Date.now()
@@ -205,10 +248,10 @@ async function renderArticle() {
         document.body.style.paddingBottom = bottomInset + "px"
     }
 
-    if (data.trackReading) {
-        restoreScrollPosition(data.restorePosition)
-        setupScrollTracking()
-    }
+    // Position memory and the bar-hiding delta are independent from the
+    // scroll-to-read toggle (data.trackReading only gates the read mark).
+    restoreScrollPosition(data.restorePosition)
+    setupScrollTracking(!!data.trackReading)
     if (data.swipeNavigation) {
         setupSwipeNavigation()
     }

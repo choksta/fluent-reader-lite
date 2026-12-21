@@ -154,9 +154,19 @@ class SourcesModel with ChangeNotifier {
 
   Future<void> removeSources(Iterable<String?> ids) async {
     final batch = Global.db!.batch();
+    final removedIids = <String>[];
     for (var id in ids) {
       if (!_sources.containsKey(id)) continue;
       var source = _sources[id];
+      final rows = await Global.db!.query(
+        "items",
+        columns: ["iid"],
+        where: "source = ?",
+        whereArgs: [id],
+      );
+      for (final r in rows) {
+        removedIids.add(r["iid"] as String);
+      }
       batch.delete(
         "items",
         where: "source = ?",
@@ -171,6 +181,7 @@ class SourcesModel with ChangeNotifier {
       _deleted[id] = source;
     }
     await batch.commit(noResult: true);
+    if (removedIids.isNotEmpty) Store.removeReadPositions(removedIids);
     Global.feedsModel!.initAll();
     notifyListeners();
   }

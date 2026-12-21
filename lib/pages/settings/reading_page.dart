@@ -63,7 +63,46 @@ class _ReadingPageState extends State<ReadingPage> {
             withDivider: false,
           ),
         ], title: S.of(context).readingBehavior),
+        ListTileGroup([
+          MyListTile(
+            title: Text(
+              S.of(context).clearReadingMemory,
+              style: TextStyle(color: CupertinoColors.systemRed.resolveFrom(context)),
+            ),
+            trailingChevron: false,
+            withDivider: false,
+            onTap: _confirmClearReadingMemory,
+          ),
+        ], title: S.of(context).preferences),
       ]),
+    );
+  }
+
+  Future<void> _confirmClearReadingMemory() async {
+    final s = S.of(context);
+    await showCupertinoDialog(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: Text(s.clearReadingMemory),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(s.clearReadingMemoryDesc),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(s.cancel),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () {
+              Store.clearReadingMemory();
+              Navigator.of(dialogContext).pop();
+            },
+            child: Text(s.confirm),
+          ),
+        ],
+      ),
     );
   }
 }

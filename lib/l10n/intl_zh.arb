@@ -145,5 +145,8 @@
   "alreadyLatestVersion": "已是最新版本",
   "newVersionFound": "发现新版本",
   "viewRelease": "前往查看",
-  "updateCheckFailed": "检查更新失败，请检查网络连接"
+  "updateCheckFailed": "检查更新失败，请检查网络连接",
+  "clearReadingMemory": "清除阅读记录",
+  "clearReadingMemoryDesc": "清除已保存的文章阅读进度与列表滚动位置，不影响已读状态。"
+
 }

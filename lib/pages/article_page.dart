@@ -71,6 +71,9 @@ class ArticlePageState extends State<ArticlePage> {
   String? iid;
   bool? isSourceFeed;
   late RSSFeed _feed;
+  // Reading position for the raw webpage layout, restored in onPageFinished
+  // (the page must have laid out before we can scroll it).
+  double _rawRestoreFraction = 0;
 
   ArticleSelection get _selection => (itemId: iid, feed: _feed);
 
@@ -183,8 +186,22 @@ class ArticlePageState extends State<ArticlePage> {
       _articleBarHide.value = (_articleBarHide.value + d).clamp(0, 120);
       return;
     }
+    // Raw webpage position memory uses its own key ("raw:<iid>") so it never
+    // clobbers the reader-template fraction (the two layouts differ).
+    if (message.startsWith('posraw:')) {
+      final fraction = double.tryParse(message.substring('posraw:'.length));
+      final currentIid = iid;
+      if (fraction != null && currentIid != null) {
+        Store.setReadPosition('raw:$currentIid', fraction);
+      }
+      return;
+    }
     if (_target != SourceOpenTarget.Local &&
         _target != SourceOpenTarget.FullContent) return;
+    // Drop position / read reports from the outgoing document while the next
+    // article is still loading — otherwise a stale pos would land on the new
+    // article's id.
+    if (loaded != _ArticleLoadState.Success) return;
     if (message == 'read') {
       final item = Global.itemsModel!.getItem(iid);
       if (item != null && !item.hasRead) {
@@ -232,6 +249,10 @@ class ArticlePageState extends State<ArticlePage> {
             _onArticleMessage(message.message);
             return;
           }
+          if (message.message.startsWith('posraw:')) {
+            _onArticleMessage(message.message);
+            return;
+          }
           if (_target != SourceOpenTarget.Local &&
               _target != SourceOpenTarget.FullContent)
             return;
@@ -269,6 +290,12 @@ class ArticlePageState extends State<ArticlePage> {
             }
             if (mounted && _rawWebPage) _injectRawScrollHook();
             if (mounted && _rawWebPage) _injectRawFontWeight();
+            // Re-inject on every finish: publisher pages often redirect or
+            // reload once (www -> m, consent bounce). The JS guard skips the
+            // same document; a fresh document gets the restore again.
+            if (mounted && _rawWebPage) {
+              _injectRawRestore(_rawRestoreFraction);
+            }
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true) {
@@ -290,20 +317,28 @@ class ArticlePageState extends State<ArticlePage> {
     if (!mounted) return;
     // Capture-phase listeners catch nested scroll; the timer also reads every
     // iframe's scrollY as a fallback. Cross-origin frames throw on access and
-    // are skipped — only frames we can read can drive the bar.
+    // are skipped — only frames we can read can drive the bar. The same timer
+    // reports the reading position (throttled, as a 0..1 fraction).
     _controller?.runJavaScript(
       '(function(){if(window.__barScrollHooked)return;'
-      'window.__barScrollHooked=true;var lastY=null;'
+      'window.__barScrollHooked=true;var lastY=null;var lastSave=0;var lastF=null;'
       'function pos(d){try{return Math.max('
       'd.documentElement&&d.documentElement.scrollTop||0,'
       'd.body&&d.body.scrollTop||0,'
       'd.defaultView&&d.defaultView.scrollY||0)}catch(e){return 0}}'
+      'function frac(){var se=document.scrollingElement||document.documentElement;'
+      'var max=(se.scrollHeight||0)-(se.clientHeight||0);'
+      'if(max<=0)return -1;return Math.min(1,Math.max(0,pos(document)/max));}'
       'function report(){var y=pos(document);'
       'var fs=document.getElementsByTagName("iframe");'
       'for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
       'if(d)y=Math.max(y,pos(d))}catch(e){}}'
-      'if(lastY!==null&&y!==lastY)ArticleStatus.postMessage('
-      '"scrollDelta:"+(y-lastY).toFixed(1));lastY=y;}'
+      'if(lastY!==null&&y!==lastY&&!window.__frliteRawRestoring)'
+      'ArticleStatus.postMessage("scrollDelta:"+(y-lastY).toFixed(1));lastY=y;'
+      'var now=Date.now();'
+      'if(window.__frliteRawPos&&now-lastSave>400){lastSave=now;var f=frac();'
+      'if(f>=0&&(lastF===null||Math.abs(f-lastF)>0.004)){lastF=f;'
+      'ArticleStatus.postMessage("posraw:"+f.toFixed(4));}}}'
       'function hookFrames(){var fs=document.getElementsByTagName("iframe");'
       'for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
       'if(!d)continue;d.addEventListener("scroll",report,true);'
@@ -313,6 +348,54 @@ class ArticlePageState extends State<ArticlePage> {
       'window.addEventListener("scroll",report,{passive:true,capture:true});'
       'window.addEventListener("load",hookFrames,{passive:true});'
       'setInterval(report,100);})();',
+    );
+  }
+
+  /// Restore the last reading position on a raw publisher page. Same strategy
+  /// as the reader template: apply the fraction, keep re-applying while
+  /// images/asynchronous content change the height (ResizeObserver), and stop
+  /// as soon as the reader scrolls or touches the page themselves.
+  void _injectRawRestore(double fraction) {
+    if (!mounted) return;
+    // Position reporting only switches on (window.__frliteRawPos) once the
+    // restore is applied — or immediately when there is nothing to restore.
+    // Reporting before the restore would send the pre-restore 0/1 fraction
+    // and wipe the saved position (Store drops fractions <= 0.01 / >= 0.995).
+    _controller?.runJavaScript(
+      '(function(){var f=${fraction.toStringAsFixed(4)};'
+      'if(!(f>0.01)){window.__frliteRawPos=true;return;}'
+      'if(window.__frliteRawRestored)return;window.__frliteRawRestored=true;'
+      'var stopped=false;var lastApplied=-1;var observer=null;var timer=0;'
+      'function se(){return document.scrollingElement||document.documentElement;}'
+      'function apply(){if(stopped)return;var el=se();'
+      'var max=(el.scrollHeight||0)-(el.clientHeight||0);if(max<=0)return;'
+      'window.__frliteRawRestoring=true;clearTimeout(window.__frliteRawRestoreFlag);'
+      'window.__frliteRawRestoreFlag=setTimeout(function(){'
+      'window.__frliteRawRestoring=false;},200);'
+      'el.scrollTop=Math.round(max*f);lastApplied=el.scrollTop;'
+      'window.__frliteRawPos=true;}'
+      'function cleanup(){if(stopped)return;stopped=true;'
+      'window.__frliteRawPos=true;'
+      'window.removeEventListener("scroll",onScroll);'
+      'window.removeEventListener("touchstart",onInput,true);'
+      'window.removeEventListener("wheel",onInput,true);'
+      'window.removeEventListener("keydown",onInput,true);'
+      'if(observer)observer.disconnect();clearTimeout(timer);}'
+      'function onInput(){lastApplied=-1;cleanup();}'
+      'function onScroll(){var el=se();'
+      'if(lastApplied<0||Math.abs(el.scrollTop-lastApplied)>2){'
+      'lastApplied=-1;cleanup();}}'
+      'window.addEventListener("scroll",onScroll,{passive:true});'
+      'window.addEventListener("touchstart",onInput,{capture:true,passive:true});'
+      'window.addEventListener("wheel",onInput,{capture:true,passive:true});'
+      'window.addEventListener("keydown",onInput,true);'
+      'requestAnimationFrame(apply);'
+      'window.addEventListener("load",function(){setTimeout(apply,200);},{once:true});'
+      'if(typeof ResizeObserver!=="undefined"){'
+      'observer=new ResizeObserver(function(){apply();});'
+      'observer.observe(document.documentElement);'
+      'if(document.body)observer.observe(document.body);}'
+      'timer=setTimeout(cleanup,10000);})();',
     );
   }
 
@@ -411,8 +494,9 @@ class ArticlePageState extends State<ArticlePage> {
     });
   }
 
-  void loadRequest(Uri uri) async {
+  void loadRequest(Uri uri, {double restoreFraction = 0}) async {
     final currId = requestId;
+    _rawRestoreFraction = restoreFraction;
     try {
       final controller = await getNewWebviewController();
       if (!mounted || currId != requestId) return;
@@ -533,6 +617,21 @@ class ArticlePageState extends State<ArticlePage> {
     });
   }
 
+  /// Switching the layout inside the reader is remembered on the source's
+  /// openTarget, so reopening an article (or the next one) keeps the mode
+  /// the reader just chose instead of snapping back to the source default.
+  void _changeOpenTarget(
+    RSSItem item,
+    RSSSource? source,
+    SourceOpenTarget target,
+  ) {
+    _setOpenTarget(source, target: target);
+    _loadOpenTarget(item, source);
+    if (source != null && source.openTarget != target) {
+      Global.sourcesModel!.put(source.clone()..openTarget = target);
+    }
+  }
+
   /// True when the WebView shows a raw publisher page instead of one of our
   /// reader layouts. Those pages cannot be told about our floating bars, so the
   /// WebView reserves their height.
@@ -556,7 +655,10 @@ class ArticlePageState extends State<ArticlePage> {
         break;
       case SourceOpenTarget.Webpage:
       case SourceOpenTarget.External:
-        loadRequest(Uri.parse(item.link));
+        loadRequest(
+          Uri.parse(item.link),
+          restoreFraction: Store.getReadPosition('raw:${item.id}'),
+        );
         break;
       case null:
         break;
@@ -691,8 +793,7 @@ class ArticlePageState extends State<ArticlePage> {
               middle: CupertinoSlidingSegmentedControl(
                 children: viewOptions,
                 onValueChanged: (dynamic v) {
-                  _setOpenTarget(source, target: SourceOpenTarget.values[v]);
-                  _loadOpenTarget(item, source);
+                  _changeOpenTarget(item, source, SourceOpenTarget.values[v]);
                 },
                 groupValue: _target!.index,
               ),

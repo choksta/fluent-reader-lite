@@ -18,6 +18,8 @@ import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:fluent_reader_lite/utils/design_tokens.dart';
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart' hide Badge;
 import 'package:flutter/services.dart';
@@ -41,15 +43,50 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
   String? title;
   bool transitioning = false;
   bool unreadOnly = Store.sp.getBool(StoreKeys.UNREAD_SUBS_ONLY) ?? false;
+  static const _scrollKey = "subscriptions";
+  final ScrollController _scrollController = ScrollController();
+  Timer? _saveTimer;
+  bool _restoring = false;
 
   void _onScrollTop() {
     if (widget.scrollTopNotifier.index == 1 &&
         !Navigator.of(context).canPop()) {
-      PrimaryScrollController.of(context).animateTo(
-        0,
-        curve: Curves.easeOut,
-        duration: AppMotion.slide,
-      );
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          0,
+          curve: Curves.easeOut,
+          duration: AppMotion.slide,
+        );
+      }
+    }
+  }
+
+  void _scheduleSave() {
+    if (_restoring || !_scrollController.hasClients) return;
+    if (_saveTimer?.isActive ?? false) return;
+    _saveTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!_scrollController.hasClients) return;
+      Store.setPageScroll(_scrollKey, _scrollController.offset);
+    });
+  }
+
+  Future<void> _restoreScroll() async {
+    final target = Store.getPageScroll(_scrollKey);
+    if (target <= 0 || !mounted) return;
+    _restoring = true;
+    try {
+      // Sources may arrive a frame or two after the first build; wait until
+      // the list actually has scrollable extent before jumping.
+      for (var i = 0; i < 8 && mounted; i++) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || !_scrollController.hasClients) return;
+        if (_scrollController.position.maxScrollExtent > 0) break;
+      }
+      if (!mounted || !_scrollController.hasClients) return;
+      final max = _scrollController.position.maxScrollExtent;
+      _scrollController.jumpTo(target.clamp(0.0, max));
+    } finally {
+      _restoring = false;
     }
   }
 
@@ -57,11 +94,16 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
   void initState() {
     super.initState();
     widget.scrollTopNotifier.addListener(_onScrollTop);
+    _scrollController.addListener(_scheduleSave);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restoreScroll());
   }
 
   @override
   void dispose() {
     widget.scrollTopNotifier.removeListener(_onScrollTop);
+    _scrollController.removeListener(_scheduleSave);
+    _saveTimer?.cancel();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -358,6 +400,7 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
     );
     return ReaderListScrollbar(
       topInset: navigationBar.persistentHeight(context),
+      controller: _scrollController,
       slivers: [
         navigationBar,
         SyncControl(),

@@ -145,5 +145,8 @@
   "alreadyLatestVersion": "You're on the latest version",
   "newVersionFound": "New version available",
   "viewRelease": "View release",
-  "updateCheckFailed": "Couldn't check for updates. Please check your network connection."
+  "updateCheckFailed": "Couldn't check for updates. Please check your network connection.",
+  "clearReadingMemory": "Clear reading history",
+  "clearReadingMemoryDesc": "Clears saved article reading positions and list scroll positions. Read state is not affected."
+
 }

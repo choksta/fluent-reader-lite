@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
+
 import 'package:fluent_reader_lite/components/reader_page_scaffold.dart';
 import 'package:fluent_reader_lite/components/reader_bar.dart';
 import 'package:fluent_reader_lite/components/article_item.dart';
@@ -39,6 +41,9 @@ class ItemListPage extends StatefulWidget {
 class _ItemListPageState extends State<ItemListPage> {
   DateTime? lastLoadedMore;
   final ScrollController _scrollController = ScrollController();
+  // Attached to the SliverList so the scroll memory can read the laid-out
+  // rows' offsets (anchor article -> absolute top offset).
+  final GlobalKey _sliverKey = GlobalKey();
   String? _scrollKey;
   RSSFeed? _feedRef;
   bool _restoring = false;
@@ -67,10 +72,70 @@ class _ItemListPageState extends State<ItemListPage> {
     return sorted.join(",");
   }
 
+  RenderSliverList? _sliver() {
+    final ro = _sliverKey.currentContext?.findRenderObject();
+    return ro is RenderSliverList ? ro : null;
+  }
+
+  /// Absolute top offset (scroll pixels at which the row's top meets the
+  /// viewport top) for every currently laid-out row, keyed by feed index.
+  Map<int, double> _laidOutRowTops(RenderSliverList sliver) {
+    final out = <int, double>{};
+    var child = sliver.firstChild;
+    var guard = 0;
+    while (child != null && guard++ < 160) {
+      final pd = child.parentData;
+      if (pd is SliverMultiBoxAdaptorParentData && pd.index != null) {
+        final viewport = RenderAbstractViewport.maybeOf(child);
+        if (viewport != null) {
+          out[pd.index!] = viewport.getOffsetToReveal(child, 0.0).offset;
+        }
+      }
+      child = sliver.childAfter(child);
+    }
+    return out;
+  }
+
   void _saveScroll() {
     if (_restoring || _scrollKey == null) return;
     if (!_scrollController.hasClients) return;
-    Store.setFeedScroll(_scrollKey!, _scrollController.offset);
+    final pixels = _scrollController.offset;
+    String? anchor;
+    var anchorOffset = 0.0;
+    final sliver = _sliver();
+    if (sliver != null && pixels > 1) {
+      final tops = _laidOutRowTops(sliver);
+      if (tops.isNotEmpty) {
+        int? best;
+        var bestTop = double.negativeInfinity;
+        for (final e in tops.entries) {
+          if (e.value <= pixels + 0.5 && e.value >= bestTop) {
+            best = e.key;
+            bestTop = e.value;
+          }
+        }
+        if (best == null) {
+          for (final e in tops.entries) {
+            if (best == null || e.value < bestTop) {
+              best = e.key;
+              bestTop = e.value;
+            }
+          }
+        }
+        if (best != null) {
+          final feed = _feedRef ?? getFeed();
+          if (best < feed.iids.length && feed.iids[best] != null) {
+            anchor = feed.iids[best];
+            // Negative when the row's top is above the viewport top.
+            anchorOffset = bestTop - pixels;
+          }
+        }
+      }
+    }
+    Store.setFeedScroll(
+      _scrollKey!,
+      FeedScrollPos(pixel: pixels, anchor: anchor, anchorOffset: anchorOffset),
+    );
   }
 
   // Throttle persistence: writing SharedPreferences on every scroll tick would
@@ -86,15 +151,84 @@ class _ItemListPageState extends State<ItemListPage> {
   Future<void> _restoreScroll() async {
     if (_restored || _scrollKey == null) return;
     _restored = true;
-    final target = Store.getFeedScroll(_scrollKey!);
-    if (target <= 0) return;
+    final saved = Store.getFeedScroll(_scrollKey!);
+    if (saved == null || saved.pixel <= 0) return;
     final feed = _feedRef;
     if (feed == null) return;
 
     _restoring = true;
     widget.scrollTopNotifier.restoring = true;
     try {
-      // Grow the list until the target offset is reachable (or all loaded).
+      // Anchor first: if new articles were inserted above, the old pixel
+      // offset points at a different article. Find the anchor's current index
+      // (loading more pages until it is reachable) and land on that row.
+      int? anchorIndex;
+      final anchorId = saved.anchor;
+      if (anchorId != null) {
+        anchorIndex = feed.iids.indexOf(anchorId);
+        var guard = 0;
+        while (mounted && anchorIndex == -1 && !feed.allLoaded && guard < 40) {
+          final before = feed.iids.length;
+          await feed.loadMore();
+          await WidgetsBinding.instance.endOfFrame;
+          guard++;
+          anchorIndex = feed.iids.indexOf(anchorId);
+          if (feed.iids.length == before) break;
+        }
+      }
+      if (!mounted || !_scrollController.hasClients) return;
+
+      var target = saved.pixel;
+      if (anchorIndex != null && anchorIndex >= 0) {
+        // Jump near the old offset first so the anchor row gets laid out,
+        // then correct from its measured top offset. Repeats a few times
+        // because the first jump can miss when the layout shifted.
+        var guess = saved.pixel;
+        var resolved = false;
+        for (var pass = 0; pass < 6 && !resolved; pass++) {
+          final max = _scrollController.position.maxScrollExtent;
+          _scrollController.jumpTo(guess.clamp(0.0, max));
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || !_scrollController.hasClients) return;
+          final sliver = _sliver();
+          if (sliver == null) break;
+          final tops = _laidOutRowTops(sliver);
+          final anchorTop = tops[anchorIndex];
+          if (anchorTop != null) {
+            final next = (anchorTop - saved.anchorOffset)
+                .clamp(0.0, _scrollController.position.maxScrollExtent);
+            if ((next - _scrollController.offset).abs() > 0.5) {
+              _scrollController.jumpTo(next);
+            }
+            resolved = true;
+            break;
+          }
+          if (tops.isEmpty) break;
+          // Anchor not laid out yet: step toward it using the average row
+          // height of the currently laid-out rows.
+          final nearest = tops.entries.reduce(
+            (a, b) => (a.key - anchorIndex!).abs() <=
+                    (b.key - anchorIndex).abs()
+                ? a
+                : b,
+          );
+          var avg = 80.0;
+          if (tops.length >= 2) {
+            final vals = tops.values.toList()..sort();
+            avg = (vals.last - vals.first) / (vals.length - 1);
+          }
+          guess = nearest.value +
+              (anchorIndex - nearest.key) * avg -
+              saved.anchorOffset;
+          if (guess < 0) guess = 0;
+        }
+        if (resolved) return;
+        // Fall through to the legacy pixel restore if anchor resolving failed.
+        target = saved.pixel;
+      }
+
+      // Legacy / anchor-less path: grow the list until the pixel offset is
+      // reachable, then jump to it.
       var guard = 0;
       while (mounted &&
           _scrollController.hasClients &&
@@ -575,6 +709,7 @@ class _ItemListPageState extends State<ItemListPage> {
                 ? selection?.itemId
                 : null;
             return SliverList(
+              key: _sliverKey,
               delegate: SliverChildBuilderDelegate((content, index) {
                 final selected =
                     selectedId != null && feed.iids[index] == selectedId;
