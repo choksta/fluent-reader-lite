@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:ui' show FontVariation;
 
 import 'package:android_system_font_weight/android_system_font_weight.dart';
@@ -9,18 +10,54 @@ import 'package:android_system_font_weight/android_system_font_weight.dart';
 /// otherwise render text at different weights. Read at startup and refreshed
 /// when the app returns to the foreground; null on unsupported platforms or
 /// devices (the app then keeps its normal weights).
-double? systemWght = _readSystemWght();
+double? _systemWght;
 
 /// The device font's own mapping from logical weights (w400, w500, w600, …) to
 /// actual `wght` axis values. It is NOT linear on every OEM: Xiaomi's MiSans
 /// maps w400→330 but w600→450 (+120, not the CSS-assumed +200), so a fixed
 /// delta made headings look far bolder than the system's own bold.
-Map<int, double> _logicalAxis = _readLogicalAxis();
+Map<int, double> _logicalAxis = const {};
+bool _wghtLoaded = false;
 
-double? _readSystemWght() => AndroidSystemFontWeight.getWght();
+double? get systemWght {
+  _ensureLoaded();
+  return _systemWght;
+}
 
-Map<int, double> _readLogicalAxis() {
-  return _parseLogicalAxis(AndroidSystemFontWeight.getRawData());
+void _ensureLoaded() {
+  if (_wghtLoaded) return;
+  _wghtLoaded = true;
+  _systemWght = AndroidSystemFontWeight.getWght();
+  _logicalAxis = _parseLogicalAxis(AndroidSystemFontWeight.getRawData());
+}
+
+/// Collect the weight and font-axis data. Runs inside a short-lived isolate:
+/// the JNI scan takes ~60 ms and would otherwise block the UI thread (first
+/// frame at startup, a dropped frame after every resume).
+({double? wght, Map<String, String> fonts}) _collectRaw() {
+  AndroidSystemFontWeight.getRawData(refresh: true);
+  final wght = AndroidSystemFontWeight.getWght();
+  final raw = AndroidSystemFontWeight.getRawData();
+  return (
+    wght: wght,
+    fonts: {
+      for (final entry in raw.entries)
+        if (entry.key.startsWith('font:')) entry.key: entry.value,
+    },
+  );
+}
+
+Future<void> _loadSystemWght() async {
+  _wghtLoaded = true;
+  try {
+    final r = await Isolate.run(_collectRaw);
+    _systemWght = r.wght;
+    _logicalAxis = _parseLogicalAxis(r.fonts);
+  } catch (_) {
+    // JNI unavailable in a background isolate: fall back to a sync read.
+    _wghtLoaded = false;
+    _ensureLoaded();
+  }
 }
 
 Map<int, double> _parseLogicalAxis(Map<String, String> raw) {
@@ -55,12 +92,10 @@ Map<int, double> _parseLogicalAxis(Map<String, String> raw) {
 /// Re-read the system weight and font axis table after returning to the
 /// foreground: OEM font-weight sliders can change while the app is paused.
 /// Returns true when the resolved base weight changed.
-bool refreshSystemWght() {
+Future<bool> refreshSystemWght() async {
   final previous = systemWght;
-  AndroidSystemFontWeight.getRawData(refresh: true);
-  systemWght = _readSystemWght();
-  _logicalAxis = _readLogicalAxis();
-  return previous != systemWght;
+  await _loadSystemWght();
+  return previous != _systemWght;
 }
 
 /// Resolved `wght` axis value for a logical weight (400 = body, 600/800 = bold

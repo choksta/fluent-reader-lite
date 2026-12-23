@@ -208,6 +208,12 @@ async function renderArticle() {
     const dom = new DOMParser().parseFromString(data.header, "text/html")
     dom.querySelector("article").innerHTML = article
     for (const script of dom.querySelectorAll("script")) script.remove()
+    // Long image-heavy articles otherwise decode every image up front (WebView
+    // RAM + open-time jank); only load images as they approach the viewport.
+    for (const img of dom.querySelectorAll("img")) {
+        if (!img.hasAttribute("loading")) img.setAttribute("loading", "lazy")
+        if (!img.hasAttribute("decoding")) img.setAttribute("decoding", "async")
+    }
     // WebKit also requires this attribute to keep article videos inline.
     for (const video of dom.querySelectorAll("video")) {
         video.setAttribute("playsinline", "")

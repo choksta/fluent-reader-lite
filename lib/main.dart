@@ -72,10 +72,9 @@ class _AppLifecycle with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       // OEM font-weight sliders can change while the app is paused; re-read
       // the system weight and rebuild the text-bearing surfaces if it moved.
-      // The probe is synchronous (~60 ms), so run it after the resume frame
-      // instead of delaying it.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (refreshSystemWght()) {
+      // The JNI scan runs in a background isolate so this cannot drop a frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (await refreshSystemWght()) {
           Global.feedsModel!.broadcast();
           Global.sourcesModel!.touch();
           Global.globalModel!.touch();
