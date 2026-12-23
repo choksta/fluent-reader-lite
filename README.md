@@ -68,6 +68,7 @@
 - 调整：信息流列表滚动位置改按文章锚点记忆（顶部插入新文章不再错位）；订阅源列表也记住滚动位置。
 - 调整：全文提取由 Mercury Parser 改为 Mozilla Readability。
 - 调整：精简构建（仅 arm64、混淆）以减小体积。
+- 修复：App 长时间放后台回前台后玻璃底栏消失或显示/隐藏动效失效——改用 `WidgetsBindingObserver` 接收生命周期（不再顶掉框架的 lifecycle 消息处理），并去掉同步期间丢弃底栏滚动跟踪/强制弹回的逻辑。
 
 原版的 Fever、Google Reader、Inoreader、Feedbin 等第三方服务同步功能仍然保留。
 

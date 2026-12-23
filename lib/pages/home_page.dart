@@ -44,7 +44,7 @@ class ScrollTopNotifier with ChangeNotifier {
 }
 
 class _HomePageState extends State<HomePage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _listReveal;
   bool _focusMode = Store.sp.getBool(StoreKeys.ARTICLE_FOCUS_MODE) ?? false;
   bool _dragStartedOpen = false;
@@ -56,8 +56,6 @@ class _HomePageState extends State<HomePage>
   /// onto [barHideExtent].
   late final AnimationController _barSnap;
   static const double barHideExtent = 70;
-  bool _syncing = false;
-  DateTime? _syncEndedAt;
   final _controller = CupertinoTabController();
   final _articleObserver = _NavigationObserver();
   final _tabObservers = List.generate(2, (_) => _NavigationObserver());
@@ -119,7 +117,6 @@ class _HomePageState extends State<HomePage>
     });
     final appLinks = AppLinks();
     _uriSub = appLinks.uriLinkStream.listen(_uriStreamListener);
-    Global.syncModel?.addListener(_onSyncChanged);
   }
 
   /// Ease the bar to a snapped position (0 = shown, 1 = hidden). During a drag
@@ -137,21 +134,9 @@ class _HomePageState extends State<HomePage>
     );
   }
 
-  void _onSyncChanged() {
-    final syncing = Global.syncModel?.syncing ?? false;
-    if (!syncing && _syncing) {
-      // Pull-to-refresh pulls the list past its edge and then springs back;
-      // those scroll deltas are not a real "scroll down" gesture.
-      _syncEndedAt = DateTime.now();
-      _snapBar(0);
-    }
-    _syncing = syncing;
-  }
-
   @override
   dispose() {
     _uriSub.cancel();
-    Global.syncModel?.removeListener(_onSyncChanged);
     _listReveal.dispose();
     _barSnap.dispose();
     _scrollTopNotifier.dispose();
@@ -247,13 +232,7 @@ class _HomePageState extends State<HomePage>
             // The gesture-arena fix (Listener instead of GestureDetector) is
             // what removed the switch lag — this per-frame notify is cheap.
             onNotification: (n) {
-              if (_scrollTopNotifier.restoring ||
-                  _syncing ||
-                  (_syncEndedAt != null &&
-                      DateTime.now().difference(_syncEndedAt!) <
-                          const Duration(milliseconds: 500))) {
-                return false;
-              }
+              if (_scrollTopNotifier.restoring) return false;
               // At the top, the overscroll bounce emits downward deltas that
               // would slide the bar out before ScrollEnd pins it back shown —
               // seen as a flash of hide-then-show. Keep it pinned while at top.

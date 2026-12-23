@@ -51,16 +51,25 @@ void main() async {
   // pixel sampling). Let the system default handle it, as mature Flutter
   // readers do.
   await glassFuture;
+  WidgetsBinding.instance.addObserver(_AppLifecycle());
   runApp(MyApp());
-  SystemChannels.lifecycle.setMessageHandler((msg) async {
-    if (msg == AppLifecycleState.paused.toString()) {
+}
+
+/// Registered as a [WidgetsBindingObserver] rather than replacing the
+/// `SystemChannels.lifecycle` message handler: overriding that handler stops
+/// ServicesBinding from dispatching lifecycle changes to WidgetsBinding, so
+/// no widget (e.g. the glass tab bar, whose animations cancel on pause) ever
+/// receives didChangeAppLifecycleState and the scheduler never pauses frames.
+class _AppLifecycle with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
       // Idle pooled sockets die in the background; close them so the first
       // refresh after resume reconnects instead of hanging until timeout.
       if (Global.service is LocalServiceHandler) {
         LocalServiceHandler.resetClient();
       }
-    }
-    if (msg == AppLifecycleState.resumed.toString()) {
+    } else if (state == AppLifecycleState.resumed) {
       // OEM font-weight sliders can change while the app is paused; re-read
       // the system weight and rebuild the text-bearing surfaces if it moved.
       // The probe is synchronous (~60 ms), so run it after the resume frame
@@ -94,8 +103,7 @@ void main() async {
         }();
       }
     }
-    return null;
-  });
+  }
 }
 
 class MyApp extends StatelessWidget {
