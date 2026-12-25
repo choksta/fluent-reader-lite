@@ -94,7 +94,29 @@ class _SubscriptionItemState extends State<SubscriptionItem> {
           child: Text(widget.source.lastTitle,
               style: _descStyle, overflow: TextOverflow.ellipsis),
         ),
-        if (widget.source.unreadCount> 0) Badge(widget.source.unreadCount),
+        ListenableBuilder(
+          listenable: Global.syncModel!,
+          builder: (context, _) {
+            final failed = Global.syncModel!.failedSources
+                .contains(widget.source.id);
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (failed)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Icon(
+                      Icons.error,
+                      size: 15,
+                      color: CupertinoColors.systemRed.resolveFrom(context),
+                    ),
+                  ),
+                if (widget.source.unreadCount > 0)
+                  Badge(widget.source.unreadCount),
+              ],
+            );
+          },
+        ),
       ],
     );
     final body = GestureDetector(

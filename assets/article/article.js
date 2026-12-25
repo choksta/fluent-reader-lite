@@ -128,6 +128,12 @@ function setupScrollTracking(trackRead) {
     let sentRead = false
     let lastSave = 0
     let lastY = null
+    let lastProg = null
+    const reportProgress = (f) => {
+        if (lastProg !== null && Math.abs(f - lastProg) < 0.001) return
+        lastProg = f
+        postStatus("prog:" + f.toFixed(4))
+    }
     const markRead = () => {
         if (sentRead || !trackRead) return
         sentRead = true
@@ -153,6 +159,7 @@ function setupScrollTracking(trackRead) {
         }
         lastY = y
         const f = scrollFraction()
+        reportProgress(f)
         const now = Date.now()
         if (now - lastSave > 400) {
             lastSave = now
@@ -160,6 +167,7 @@ function setupScrollTracking(trackRead) {
         }
         if (f >= 0.97) markRead()
     }, { passive: true })
+    requestAnimationFrame(() => reportProgress(scrollFraction()))
 }
 
 // Horizontal swipe to move between articles. Kept deliberately conservative so
@@ -175,6 +183,7 @@ function setupSwipeNavigation() {
     }, { passive: true })
     document.addEventListener("touchend", (e) => {
         if (!tracking) return
+        if (window.__frliteLightboxOpen) return
         tracking = false
         const t = e.changedTouches[0]
         const dx = t.clientX - sx
@@ -183,6 +192,134 @@ function setupSwipeNavigation() {
             postStatus(dx < 0 ? "swipe:next" : "swipe:prev")
         }
     }, { passive: true })
+}
+
+// Tap an inline image to view it fullscreen. Pinch to zoom, drag to pan when
+// zoomed, tap (or the close button) to dismiss.
+function setupImageViewer(topInset, bottomInset) {
+    var main = document.getElementById("main")
+    if (!main || window.__frliteViewerReady) return
+    window.__frliteViewerReady = true
+    var box = document.createElement("div")
+    box.id = "frlite-lightbox"
+    // Stay inside the area between the native top bar and bottom toolbar.
+    box.style.paddingTop = (topInset || 0) + "px"
+    box.style.paddingBottom = (bottomInset || 0) + "px"
+    box.style.boxSizing = "border-box"
+    var img = document.createElement("img")
+    var closeBtn = document.createElement("div")
+    closeBtn.className = "lb-close"
+    closeBtn.textContent = "\u00d7"
+    closeBtn.style.top = ((topInset || 48) + 8) + "px"
+    box.appendChild(img)
+    box.appendChild(closeBtn)
+    document.body.appendChild(box)
+    var scale = 1, tx = 0, ty = 0
+    var startDist = 0, startScale = 1, startTx = 0, startTy = 0
+    var dragStartX = 0, dragStartY = 0, dragTx = 0, dragTy = 0, dragging = false
+    var moved = false
+    function apply() {
+        img.style.transform =
+            "translate(" + tx + "px," + ty + "px) scale(" + scale + ")"
+    }
+    function clampPan() {
+        var r = img.getBoundingClientRect()
+        var maxX = Math.max(0, (r.width - window.innerWidth) / 2 + 40)
+        var maxY = Math.max(0, (r.height - window.innerHeight) / 2 + 40)
+        tx = Math.max(-maxX, Math.min(maxX, tx))
+        ty = Math.max(-maxY, Math.min(maxY, ty))
+    }
+    function reset() { scale = 1; tx = 0; ty = 0; apply() }
+    function open(src) {
+        img.src = src
+        reset()
+        window.__frliteLightboxOpen = true
+        box.classList.add("show")
+    }
+    function close() {
+        box.classList.remove("show")
+        img.removeAttribute("src")
+        reset()
+        window.__frliteLightboxOpen = false
+    }
+    main.addEventListener("click", function (e) {
+        var t = e.target
+        if (!t || t.tagName !== "IMG") return
+        e.preventDefault()
+        e.stopPropagation()
+        var src = t.currentSrc || t.src
+        if (src) open(src)
+    }, true)
+    box.addEventListener("touchstart", function (e) {
+        if (e.target === closeBtn) return
+        if (e.touches.length === 2) {
+            var a = e.touches[0], b = e.touches[1]
+            startDist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+            startScale = scale
+            startTx = tx
+            startTy = ty
+            moved = true
+        } else if (e.touches.length === 1) {
+            var t = e.touches[0]
+            moved = false
+            dragging = true
+            dragStartX = t.clientX
+            dragStartY = t.clientY
+            dragTx = tx
+            dragTy = ty
+        }
+    }, { passive: true })
+    box.addEventListener("touchmove", function (e) {
+        if (e.touches.length === 2) {
+            e.preventDefault()
+            var a = e.touches[0], b = e.touches[1]
+            var d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+            if (startDist > 0) {
+                scale = Math.max(1, Math.min(4, startScale * d / startDist))
+                apply()
+            }
+            moved = true
+        } else if (e.touches.length === 1 && dragging) {
+            var t = e.touches[0]
+            var dx = t.clientX - dragStartX
+            var dy = t.clientY - dragStartY
+            if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true
+            if (scale > 1.01) {
+                e.preventDefault()
+                tx = dragTx + dx
+                ty = dragTy + dy
+                clampPan()
+                apply()
+            }
+        }
+    }, { passive: false })
+    box.addEventListener("touchend", function (e) {
+        // Suppress the synthesized click: it would otherwise land on the
+        // article underneath and immediately reopen the viewer (tap on img).
+        e.preventDefault()
+        if (e.touches.length === 0) {
+            dragging = false
+            if (!moved) {
+                if (scale > 1.01) reset()
+                else close()
+            }
+        } else if (e.touches.length === 1) {
+            var t = e.touches[0]
+            dragStartX = t.clientX
+            dragStartY = t.clientY
+            dragTx = tx
+            dragTy = ty
+        }
+    }, { passive: false })
+    box.addEventListener("click", function (e) {
+        // Mouse click (emulator/desktop) or synthesized click after a tap.
+        if (e.target === closeBtn) {
+            close()
+            return
+        }
+        if (moved) return
+        if (scale <= 1.01) close()
+    })
 }
 
 async function renderArticle() {
@@ -203,6 +340,16 @@ async function renderArticle() {
         }
         root.classList.add("sys-wght")
     }
+
+    const layoutRoot = document.documentElement
+    if (data.lineHeight) {
+        layoutRoot.style.setProperty("--article-line-height", String(data.lineHeight))
+    }
+    if (data.margin) {
+        layoutRoot.style.setProperty("--article-margin", Math.round(data.margin) + "px")
+    }
+    layoutRoot.classList.toggle("justify", !!data.justify)
+    layoutRoot.classList.toggle("serif", !!data.serif)
 
     const article = await getArticle(data)
     const dom = new DOMParser().parseFromString(data.header, "text/html")
@@ -238,6 +385,7 @@ async function renderArticle() {
     const main = document.getElementById("main")
     main.innerHTML = dom.body.innerHTML
     main.classList.add("show")
+    setupImageViewer(data.contentTopInset || 0, data.contentBottomInset || 0)
 
     // The WebView spans the full screen so content can scroll under the glass
     // bar. Push the article down by the bar height (minus the html margin the

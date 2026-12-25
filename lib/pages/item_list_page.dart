@@ -394,6 +394,34 @@ class _ItemListPageState extends State<ItemListPage> {
               },
             ),
             if (feed.search.length > 0)
+              for (final option in [
+                (0, S.of(context).anyTime),
+                (7, S.of(context).last7Days),
+                (30, S.of(context).last30Days),
+              ])
+                MyActionSheetAction(
+                  child: Row(
+                    children: [
+                      Icon(
+                        feed.searchDays == option.$1
+                            ? CupertinoIcons.check_mark_circled_solid
+                            : CupertinoIcons.time,
+                        color: feed.searchDays == option.$1
+                            ? AppColors.accent
+                            : null,
+                      ),
+                      _actionLabel(option.$2),
+                      _iconPadding,
+                    ],
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  ),
+                  onPressed: () {
+                    Navigator.of(context, rootNavigator: true).pop();
+                    feed.setSearchDays(option.$1);
+                    _onScrollTop();
+                  },
+                ),
+            if (feed.search.length > 0)
               MyActionSheetAction(
                 isDestructiveAction: true,
                 child: Row(
@@ -758,14 +786,54 @@ class _ItemListPageState extends State<ItemListPage> {
             padding: EdgeInsets.symmetric(vertical: 20),
             child: Center(
               child: feed.allLoaded
-                  ? Text(
-                      S.of(context).allLoaded,
-                      style: TextStyle(
-                        color: CupertinoColors.tertiaryLabel.resolveFrom(
-                          context,
-                        ),
-                      ),
-                    )
+                  ? (feed.iids.isEmpty && feed.search.isNotEmpty)
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Icon(
+                              CupertinoIcons.search,
+                              size: 32,
+                              color: CupertinoColors.tertiaryLabel
+                                  .resolveFrom(context),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              S.of(context).searchNoResults,
+                              style: TextStyle(
+                                fontSize: 15,
+                                color: CupertinoColors.secondaryLabel
+                                    .resolveFrom(context),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              S.of(context).searchNoResultsHint,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: CupertinoColors.tertiaryLabel
+                                    .resolveFrom(context),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            CupertinoButton(
+                              padding: EdgeInsets.zero,
+                              child: Text(S.of(context).clearSearch),
+                              onPressed: () {
+                                feed.performSearch('');
+                                _onScrollTop();
+                              },
+                            ),
+                          ],
+                        )
+                      : Text(
+                          S.of(context).allLoaded,
+                          style: TextStyle(
+                            color: CupertinoColors.tertiaryLabel.resolveFrom(
+                              context,
+                            ),
+                          ),
+                        )
                   : CupertinoActivityIndicator(),
             ),
           ),

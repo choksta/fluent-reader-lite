@@ -147,6 +147,19 @@
   "viewRelease": "View release",
   "updateCheckFailed": "Couldn't check for updates. Please check your network connection.",
   "clearReadingMemory": "Clear reading history",
-  "clearReadingMemoryDesc": "Clears saved article reading positions and list scroll positions. Read state is not affected."
-
+  "clearReadingMemoryDesc": "Clears saved article reading positions and list scroll positions. Read state is not affected.",
+  "lineHeight": "Line spacing",
+  "sideMargins": "Side margins",
+  "justifyText": "Justify text",
+  "serifFont": "Serif body font",
+  "syncing": "Updating",
+  "searchNoResults": "No matching articles",
+  "searchNoResultsHint": "Try another keyword, a different filter, or a wider time range.",
+  "searchTimeRange": "Time range",
+  "anyTime": "Any time",
+  "last7Days": "Last 7 days",
+  "last30Days": "Last 30 days",
+  "bgCheck": "Background updates",
+  "bgCheckDesc": "Checks feeds hourly in the background and notifies you about new articles.",
+  "typography": "Typography"
 }

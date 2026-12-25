@@ -76,6 +76,12 @@ class LocalServiceHandler extends ServiceHandler {
   /// source can use this to tell "saved but fetch failed" from "loaded fine".
   int lastFailedSources = 0;
 
+  /// Per-sync progress for UI (source-level refresh feedback).
+  int fetchTotal = 0;
+  int fetchDone = 0;
+  final Set<String> failedSourceIds = <String>{};
+  void Function()? onFetchProgress;
+
   @override
   void remove() {
     super.remove();
@@ -157,8 +163,13 @@ class LocalServiceHandler extends ServiceHandler {
     lastFetchSucceeded = false;
     lastFailedSources = 0;
     final generation = ++_fetchGeneration;
+    fetchTotal = 0;
+    fetchDone = 0;
+    failedSourceIds.clear();
     final sourceMaps = await Global.db!.query("sources");
     if (generation != _fetchGeneration) return;
+    fetchTotal = sourceMaps.length;
+    onFetchProgress?.call();
     final limit = Store.sp.getInt(_keyFetchLimit) ?? 100;
 
     var chain = Future<void>.value();
@@ -176,6 +187,8 @@ class LocalServiceHandler extends ServiceHandler {
         if (generation != _fetchGeneration) return;
         final map = sourceMaps[next++];
         final list = await _fetchSource(map, limit);
+        fetchDone++;
+        onFetchProgress?.call();
         enqueue(list);
       }
     }
@@ -244,6 +257,7 @@ class LocalServiceHandler extends ServiceHandler {
         return const <RSSItem>[];
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        failedSourceIds.add(source.id);
         return const <RSSItem>[];
       }
 
@@ -303,6 +317,7 @@ class LocalServiceHandler extends ServiceHandler {
     } catch (exp) {
       // One broken source must not block the rest.
       lastFailedSources += 1;
+      failedSourceIds.add(map["sid"] as String? ?? map["url"] as String? ?? "");
       // `source` may not have been decoded yet — use the raw map, which is
       // always in scope, so a malformed row is still logged.
       print("Local feed ${map["url"]}: $exp");

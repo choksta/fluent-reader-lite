@@ -147,6 +147,19 @@
   "viewRelease": "前往查看",
   "updateCheckFailed": "检查更新失败，请检查网络连接",
   "clearReadingMemory": "清除阅读记录",
-  "clearReadingMemoryDesc": "清除已保存的文章阅读进度与列表滚动位置，不影响已读状态。"
-
+  "clearReadingMemoryDesc": "清除已保存的文章阅读进度与列表滚动位置，不影响已读状态。",
+  "lineHeight": "行距",
+  "sideMargins": "页边距",
+  "justifyText": "两端对齐",
+  "serifFont": "衬线正文字体",
+  "syncing": "更新中",
+  "searchNoResults": "没有找到匹配的文章",
+  "searchNoResultsHint": "换个关键词，或切换筛选条件 / 时间范围试试。",
+  "searchTimeRange": "时间范围",
+  "anyTime": "不限时间",
+  "last7Days": "近 7 天",
+  "last30Days": "近 30 天",
+  "bgCheck": "后台定时检查更新",
+  "bgCheckDesc": "后台每小时检查订阅源，有新文章时通知你。",
+  "typography": "排版"
 }

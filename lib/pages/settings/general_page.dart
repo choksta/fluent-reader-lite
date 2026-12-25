@@ -4,8 +4,10 @@ import 'package:fluent_reader_lite/components/my_list_tile.dart';
 import 'package:fluent_reader_lite/generated/l10n.dart';
 import 'package:fluent_reader_lite/models/global_model.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
+import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:fluent_reader_lite/utils/utils.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:provider/provider.dart';
 import 'package:tuple/tuple.dart';
@@ -17,7 +19,17 @@ class GeneralPage extends StatefulWidget {
 
 class _GeneralPageState extends State<GeneralPage> {
   bool _clearingCache = false;
+  bool _bgCheck = Store.getBgCheck();
   double? textScale;
+
+  Future<void> _setNativeBgCheck(bool enabled) async {
+    try {
+      await const MethodChannel('frlite/bgcheck')
+          .invokeMethod('setEnabled', enabled);
+    } catch (_) {
+      // e.g. iOS or an engine without the channel: keep the preference only.
+    }
+  }
 
   void _clearCache() async {
     setState(() {
@@ -94,6 +106,34 @@ class _GeneralPageState extends State<GeneralPage> {
                   onChanged: (v) {
                     globalModel.inAppBrowser = v;
                     setState(() {});
+                  },
+                ),
+                trailingChevron: false,
+              ),
+              MyListTile(
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(S.of(context).bgCheck),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        S.of(context).bgCheckDesc,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: CupertinoColors.secondaryLabel
+                              .resolveFrom(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                trailing: CupertinoSwitch(
+                  value: _bgCheck,
+                  onChanged: (v) {
+                    setState(() => _bgCheck = v);
+                    Store.setBgCheck(v);
+                    _setNativeBgCheck(v);
                   },
                 ),
                 trailingChevron: false,

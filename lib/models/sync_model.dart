@@ -8,6 +8,11 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 class SyncModel with ChangeNotifier {
   bool hasService = Global.service != null;
   bool syncing = false;
+
+  /// Source-level refresh feedback for the UI (local service only).
+  int syncDone = 0;
+  int syncTotal = 0;
+  List<String> failedSources = const [];
   bool _activeForce = false;
   bool _pendingSync = false;
   bool _pendingForce = false;
@@ -98,11 +103,20 @@ class SyncModel with ChangeNotifier {
       _pendingBypassThrottle = false;
       syncing = true;
       _activeForce = runForce;
+      syncDone = 0;
+      syncTotal = 0;
+      if (failedSources.isNotEmpty) failedSources = const [];
       notifyListeners();
       try {
         // A manual pull-to-refresh bypasses the per-source fetch throttle.
         if (Global.service is LocalServiceHandler) {
           final local = Global.service as LocalServiceHandler;
+          local.onFetchProgress = () {
+            syncDone = local.fetchDone;
+            syncTotal = local.fetchTotal;
+            failedSources = local.failedSourceIds.toList(growable: false);
+            notifyListeners();
+          };
           local.forceFetch = runForce;
           local.bypassThrottle = runBypass;
           // Reset before any work: if updateSources()/syncItems() throws before
@@ -153,6 +167,12 @@ class SyncModel with ChangeNotifier {
         } else {
           lastSynced = DateTime.now();
         }
+      }
+      if (Global.service is LocalServiceHandler) {
+        final local = Global.service as LocalServiceHandler;
+        local.onFetchProgress = null;
+        failedSources = local.failedSourceIds.toList(growable: false);
+        notifyListeners();
       }
       if (_pendingSync) {
         // Run the queued refresh right away; syncing stays true so callers

@@ -33,9 +33,16 @@ abstract class StoreKeys {
   // Reading preferences
   static const ARTICLE_FONT_SIZE = "articleFontSize";
   static const ARTICLE_FOCUS_MODE = "articleFocusMode";
+  static const ARTICLE_LINE_HEIGHT = "articleLineHeight";
+  static const ARTICLE_MARGIN = "articleMargin";
+  static const ARTICLE_JUSTIFY = "articleJustify";
+  static const ARTICLE_SERIF = "articleSerif";
   static const SCROLL_READ = "scrollRead";
   static const SWIPE_NAV = "swipeNav";
   static const READ_POSITIONS = "readPositions";
+
+  // Background updates
+  static const BG_CHECK = "bgCheck";
 
   // Syncing
   static const SYNC_SERVICE = "syncService";
@@ -157,6 +164,41 @@ class Store {
   }
   static void setArticleFontSize(int value) {
     sp.setInt(StoreKeys.ARTICLE_FONT_SIZE, value);
+  }
+
+  static double getArticleLineHeight() {
+    return sp.getDouble(StoreKeys.ARTICLE_LINE_HEIGHT) ?? 1.6;
+  }
+  static void setArticleLineHeight(double value) {
+    sp.setDouble(StoreKeys.ARTICLE_LINE_HEIGHT, value);
+  }
+
+  static int getArticleMargin() {
+    return sp.getInt(StoreKeys.ARTICLE_MARGIN) ?? 24;
+  }
+  static void setArticleMargin(int value) {
+    sp.setInt(StoreKeys.ARTICLE_MARGIN, value);
+  }
+
+  static bool getArticleJustify() {
+    return sp.getBool(StoreKeys.ARTICLE_JUSTIFY) ?? false;
+  }
+  static void setArticleJustify(bool value) {
+    sp.setBool(StoreKeys.ARTICLE_JUSTIFY, value);
+  }
+
+  static bool getArticleSerif() {
+    return sp.getBool(StoreKeys.ARTICLE_SERIF) ?? false;
+  }
+  static void setArticleSerif(bool value) {
+    sp.setBool(StoreKeys.ARTICLE_SERIF, value);
+  }
+
+  static bool getBgCheck() {
+    return sp.getBool(StoreKeys.BG_CHECK) ?? true;
+  }
+  static void setBgCheck(bool value) {
+    sp.setBool(StoreKeys.BG_CHECK, value);
   }
 
   static bool getScrollRead() {

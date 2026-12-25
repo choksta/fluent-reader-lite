@@ -13,6 +13,10 @@ class ReadingPage extends StatefulWidget {
 
 class _ReadingPageState extends State<ReadingPage> {
   int _fontSize = Store.getArticleFontSize();
+  double _lineHeight = Store.getArticleLineHeight();
+  int _margin = Store.getArticleMargin();
+  bool _justify = Store.getArticleJustify();
+  bool _serif = Store.getArticleSerif();
   bool _scrollRead = Store.getScrollRead();
   bool _swipeNav = Store.getSwipeNav();
 
@@ -44,6 +48,65 @@ class _ReadingPageState extends State<ReadingPage> {
             withDivider: false,
           ),
         ], title: S.of(context).preferences),
+        ListTileGroup([
+          MyListTile(
+            title: Text(S.of(context).lineHeight),
+            trailing: Text(_lineHeight.toStringAsFixed(1)),
+            trailingChevron: false,
+            withDivider: false,
+          ),
+          MyListTile(
+            title: Expanded(child: CupertinoSlider(
+              min: 1.3,
+              max: 2.0,
+              divisions: 7,
+              value: _lineHeight,
+              onChanged: (v) { setState(() { _lineHeight = (v * 10).round() / 10; }); },
+              onChangeEnd: (v) {
+                final h = (v * 10).round() / 10;
+                setState(() { _lineHeight = h; });
+                Store.setArticleLineHeight(h);
+              },
+            )),
+            trailingChevron: false,
+            withDivider: false,
+          ),
+          MyListTile(
+            title: Text(S.of(context).sideMargins),
+            trailing: Text('$_margin px'),
+            trailingChevron: false,
+            withDivider: false,
+          ),
+          MyListTile(
+            title: Expanded(child: CupertinoSlider(
+              min: 12,
+              max: 40,
+              divisions: 7,
+              value: _margin.toDouble(),
+              onChanged: (v) { setState(() { _margin = v.toInt(); }); },
+              onChangeEnd: (v) { Store.setArticleMargin(v.toInt()); },
+            )),
+            trailingChevron: false,
+            withDivider: false,
+          ),
+          MyListTile(
+            title: Text(S.of(context).justifyText),
+            trailing: CupertinoSwitch(
+              value: _justify,
+              onChanged: (v) { setState(() { _justify = v; }); Store.setArticleJustify(v); },
+            ),
+            trailingChevron: false,
+          ),
+          MyListTile(
+            title: Text(S.of(context).serifFont),
+            trailing: CupertinoSwitch(
+              value: _serif,
+              onChanged: (v) { setState(() { _serif = v; }); Store.setArticleSerif(v); },
+            ),
+            trailingChevron: false,
+            withDivider: false,
+          ),
+        ], title: S.of(context).typography),
         ListTileGroup([
           MyListTile(
             title: Text(S.of(context).scrollRead),

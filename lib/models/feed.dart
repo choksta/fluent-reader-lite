@@ -16,6 +16,9 @@ class RSSFeed {
   List<String?> iids = [];
   FilterType? filterType;
   String search = "";
+
+  /// Search time window in days; 0 = any time. Applies only while searching.
+  int searchDays = 0;
   // Cached uppercase form: testItem() runs for every loaded iid on each
   // loadMore() offset scan, so recomputing toUpperCase() per item (and for
   // whole contentText bodies) was wasted work.
@@ -43,9 +46,9 @@ class RSSFeed {
             .map((source) => source.id)
             .toSet();
 
-  Tuple2<String, List<String>> _getPredicates() {
+  Tuple2<String, List<Object>> _getPredicates() {
     List<String> where = ["1 = 1"];
-    List<String> whereArgs = [];
+    List<Object> whereArgs = [];
     if (sids!.length > 0) {
       var placeholders = List.filled(sids!.length, "?").join(" , ");
       where.add("source IN ($placeholders)");
@@ -76,6 +79,13 @@ class RSSFeed {
       whereArgs.add(keyword);
       whereArgs.add(keyword);
       whereArgs.add(keyword);
+      if (searchDays > 0) {
+        final cutoff = DateTime.now()
+            .subtract(Duration(days: searchDays))
+            .millisecondsSinceEpoch;
+        where.add("date >= ?");
+        whereArgs.add(cutoff);
+      }
     }
     return Tuple2(where.join(" AND "), whereArgs);
   }
@@ -163,9 +173,16 @@ class RSSFeed {
   }
 
   Future<void> performSearch(String keyword) async {
-    if (search == keyword) return;
+    if (search == keyword && (keyword.isNotEmpty || searchDays == 0)) return;
+    if (search != keyword) searchDays = 0;
     search = keyword;
     _upperSearch = keyword.toUpperCase();
     await init();
+  }
+
+  Future<void> setSearchDays(int days) async {
+    if (searchDays == days) return;
+    searchDays = days;
+    if (search.isNotEmpty) await init();
   }
 }

@@ -2,17 +2,16 @@ html, body {
     /* Use the device system font instead of WebView's generic sans-serif. */
     font-family: system-ui, -apple-system, "Roboto", "Noto Sans CJK SC", sans-serif;
 }
+html.serif, html.serif #main {
+    font-family: Georgia, "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", serif;
+}
 html {
     /* Keep the selected size when an iPhone viewport widens on unfold. */
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     overflow: hidden scroll;
-    margin: 16px 24px 32px;
-}
-@media (min-width: 440px) {
-    html {
-        margin: 16px 36px 32px;
-    }
+    margin: 16px var(--article-margin, 24px) 32px;
+    --article-line-height: 1.6;
 }
 body {
     margin: 0;
@@ -94,7 +93,10 @@ a, a:hover, a:active {
 }
 
 article {
-    line-height: 1.6;
+    line-height: var(--article-line-height, 1.6);
+}
+html.justify article {
+    text-align: justify;
 }
 article * {
     max-width: 100%;
@@ -142,4 +144,45 @@ html.sys-wght h1, html.sys-wght h2, html.sys-wght h3, html.sys-wght h4,
 html.sys-wght h5, html.sys-wght h6, html.sys-wght b, html.sys-wght strong,
 html.sys-wght #main > p#title {
     font-variation-settings: 'wght' var(--wght-bold);
+}
+
+/* Fullscreen image viewer (article.js setupImageViewer). */
+#frlite-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, .94);
+    touch-action: none;
+    overflow: hidden;
+}
+#frlite-lightbox.show {
+    display: flex;
+}
+#frlite-lightbox img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    transform-origin: center center;
+    will-change: transform;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-user-drag: none;
+    /* Touches must hit the overlay so tap-to-close / pan / pinch all work. */
+    pointer-events: none;
+}
+#frlite-lightbox .lb-close {
+    position: absolute;
+    top: 48px;
+    right: 16px;
+    width: 38px;
+    height: 38px;
+    border-radius: 19px;
+    background: rgba(0, 0, 0, .5);
+    color: #fff;
+    font-size: 26px;
+    line-height: 36px;
+    text-align: center;
 }
