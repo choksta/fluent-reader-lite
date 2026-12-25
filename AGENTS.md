@@ -2,7 +2,7 @@
 
 ## Repository Overview
 
-Fluent Reader Lite is an open-source **RSS feed reader** built with **Flutter** (Dart). The shipped build is **Android arm64 only** (API 24+); iOS sources are kept but no iOS artifact is published. Sync services: local RSS (default, no account) plus Fever, Google Reader, Inoreader, Feedbin. The codebase has ~50 Dart files plus one custom `MainActivity.kt` and a vendored shader package (`vendor/kyant_glass`, not a git dependency — see below).
+Fluent Reader Lite is an open-source **RSS feed reader** built with **Flutter** (Dart). The shipped build is **Android arm64 only** (API 24+); iOS sources are kept but no iOS artifact is published. Sync services: local RSS (default, no account) plus Fever, Google Reader, Inoreader, Feedbin. The codebase has ~50 Dart files plus two custom Kotlin files (`MainActivity.kt`, `BgCheck.kt`) and a vendored shader package (`vendor/kyant_glass`, not a git dependency — see below).
 
 **Flutter toolchain actually used:** 3.50.2 stable at `C:/Users/choksta/flutter-sdk/flutter/bin/flutter`. **Dart SDK constraint:** >=3.13.0 <4.0.0, **Flutter constraint:** >=3.47.0 (`pubspec.yaml`). There is **no FVM** — do not assume `~/fvm/versions/stable`.
 
@@ -113,7 +113,7 @@ lib/
 
 ## Key Conventions
 
-- All Dart source is in `lib/`. The only custom native code is `android/app/src/main/kotlin/.../MainActivity.kt`, which applies edge-to-edge on `onCreate` and `onResume`; do not add manual system-bar color calls there (see Architecture Notes). iOS has no custom native code.
+- All Dart source is in `lib/`. The only custom native code is `android/app/src/main/kotlin/.../MainActivity.kt` (applies edge-to-edge on `onCreate`/`onResume`, hosts the `frlite/bgcheck` MethodChannel) and `BgCheck.kt` (background update alarm/receiver, see Background updates). `MainActivity.kt` must not add manual system-bar color calls (see Architecture Notes). iOS has no custom native code.
 - Generated localization files (`lib/generated/`) are gitignored. Always run `dart run intl_utils:generate` after changing ARB files.
 - The `.gitignore` also excludes `/build/`, `.dart_tool/`, `.flutter-plugins`, and `.flutter-plugins-dependencies`.
 - Use `SyncService` enum and `ServiceHandler` abstract class when adding new RSS service integrations.
