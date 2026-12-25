@@ -128,12 +128,6 @@ function setupScrollTracking(trackRead) {
     let sentRead = false
     let lastSave = 0
     let lastY = null
-    let lastProg = null
-    const reportProgress = (f) => {
-        if (lastProg !== null && Math.abs(f - lastProg) < 0.001) return
-        lastProg = f
-        postStatus("prog:" + f.toFixed(4))
-    }
     const markRead = () => {
         if (sentRead || !trackRead) return
         sentRead = true
@@ -159,7 +153,6 @@ function setupScrollTracking(trackRead) {
         }
         lastY = y
         const f = scrollFraction()
-        reportProgress(f)
         const now = Date.now()
         if (now - lastSave > 400) {
             lastSave = now
@@ -167,7 +160,6 @@ function setupScrollTracking(trackRead) {
         }
         if (f >= 0.97) markRead()
     }, { passive: true })
-    requestAnimationFrame(() => reportProgress(scrollFraction()))
 }
 
 // Horizontal swipe to move between articles. Kept deliberately conservative so

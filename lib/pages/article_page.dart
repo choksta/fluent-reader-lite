@@ -16,7 +16,6 @@ import 'package:fluent_reader_lite/models/source.dart';
 import 'package:fluent_reader_lite/models/sources_model.dart';
 import 'package:fluent_reader_lite/utils/article.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
-import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
@@ -62,7 +61,6 @@ class ArticlePageState extends State<ArticlePage> {
   WebViewController? _controller;
   bool _pagePaddingInjected = false;
   final _articleBarHide = ValueNotifier<double>(0);
-  final _progress = ValueNotifier<double>(0);
   Brightness? _brightness;
   int requestId = 0;
   _ArticleLoadState loaded = _ArticleLoadState.Loading;
@@ -99,7 +97,6 @@ class ArticlePageState extends State<ArticlePage> {
     setState(() {
       iid = id;
       loaded = _ArticleLoadState.Loading;
-      _progress.value = 0;
       navigated = false;
       _target = null;
       if (isSource != null) _setFeed(isSource);
@@ -136,7 +133,6 @@ class ArticlePageState extends State<ArticlePage> {
     // Drop the (now shared) controller reference so its platform WebView can be
     // collected once the widget subtree is gone.
     _controller = null;
-    _progress.dispose();
     ArticlePage._scheduleSelectionUpdate();
     super.dispose();
   }
@@ -189,11 +185,6 @@ class ArticlePageState extends State<ArticlePage> {
     if (message.startsWith('scrollDelta:')) {
       final d = double.tryParse(message.substring('scrollDelta:'.length)) ?? 0;
       _articleBarHide.value = (_articleBarHide.value + d).clamp(0, 120);
-      return;
-    }
-    if (message.startsWith('prog:')) {
-      final f = double.tryParse(message.substring('prog:'.length));
-      if (f != null) _progress.value = f.clamp(0.0, 1.0);
       return;
     }
     // Raw webpage position memory uses its own key ("raw:<iid>") so it never
@@ -260,10 +251,6 @@ class ArticlePageState extends State<ArticlePage> {
             return;
           }
           if (message.message.startsWith('posraw:')) {
-            _onArticleMessage(message.message);
-            return;
-          }
-          if (message.message.startsWith('prog:')) {
             _onArticleMessage(message.message);
             return;
           }
@@ -349,13 +336,6 @@ class ArticlePageState extends State<ArticlePage> {
       'if(d)y=Math.max(y,pos(d))}catch(e){}}'
       'if(lastY!==null&&y!==lastY&&!window.__frliteRawRestoring)'
       'ArticleStatus.postMessage("scrollDelta:"+(y-lastY).toFixed(1));lastY=y;'
-      'var se0=document.scrollingElement||document.documentElement;'
-      'var mx0=(se0.scrollHeight||0)-(se0.clientHeight||0);'
-      'if(mx0>0){var pf0=Math.min(1,Math.max(0,y/mx0));'
-      'if(window.__frliteLastProg===undefined||'
-      'Math.abs(pf0-window.__frliteLastProg)>0.001){'
-      'window.__frliteLastProg=pf0;'
-      'ArticleStatus.postMessage("prog:"+pf0.toFixed(4));}}'
       'var now=Date.now();'
       'if(window.__frliteRawPos&&now-lastSave>400){lastSave=now;var f=frac();'
       'if(f>=0&&(lastF===null||Math.abs(f-lastF)>0.004)){lastF=f;'
@@ -518,7 +498,6 @@ class ArticlePageState extends State<ArticlePage> {
   void loadRequest(Uri uri, {double restoreFraction = 0}) async {
     final currId = requestId;
     _rawRestoreFraction = restoreFraction;
-    _progress.value = restoreFraction.clamp(0.0, 1.0);
     try {
       final controller = await getNewWebviewController();
       if (!mounted || currId != requestId) return;
@@ -587,7 +566,6 @@ class ArticlePageState extends State<ArticlePage> {
       final toolbarHeight = Global.isTablet(context) ? 50.0 : 44.0;
       final contentBottomInset =
           (readerBarBlurEnabled ? toolbarHeight : 0) + media.padding.bottom;
-      _progress.value = Store.getReadPosition(item.id).clamp(0.0, 1.0);
       final document = buildArticleDocument(template, {
         'content': content,
         'header': h,
@@ -790,29 +768,6 @@ class ArticlePageState extends State<ArticlePage> {
             },
           ),
           bottom: false,
-          ),
-          // Thin reading-progress line pinned just under the navigation bar.
-          Positioned(
-            top: MediaQuery.paddingOf(context).top +
-                kMinInteractiveDimensionCupertino -
-                1,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: ValueListenableBuilder<double>(
-                valueListenable: _progress,
-                builder: (context, p, _) => SizedBox(
-                  height: 2,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: p.clamp(0.0, 1.0),
-                      child: Container(color: AppColors.accent),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           ),
         ]);
         return PopScope(
