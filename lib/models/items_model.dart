@@ -1,4 +1,5 @@
 import 'package:fluent_reader_lite/models/item.dart';
+import 'package:fluent_reader_lite/models/services/local.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/keyword_filter.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -106,7 +107,18 @@ class ItemsModel with ChangeNotifier {
   }
 
   Future<void> fetchItems() async {
-    final items = await Global.service!.fetchItems();
+    final service = Global.service!;
+    if (service is LocalServiceHandler) {
+      // Local sources stream in one by one: articles from a fast source show
+      // up as soon as it finishes instead of waiting for the slowest source.
+      await service.fetchItemsIncremental(_insertFetchedItems);
+      return;
+    }
+    await _insertFetchedItems(await service.fetchItems());
+  }
+
+  Future<void> _insertFetchedItems(List<RSSItem> items) async {
+    if (items.isEmpty) return;
     final batch = Global.db!.batch();
     for (var item in items) {
       if (!Global.sourcesModel!.has(item.source)) continue;

@@ -27,11 +27,24 @@ class LocalServiceHandler extends ServiceHandler {
 
   /// Drop pooled connections when the app backgrounds: the OS/NAT silently
   /// kills idle sockets, and reusing one after resume hung the first refresh
-  /// until the 20s timeout. A fresh client reconnects immediately.
+  /// until the request timeout. A fresh client reconnects immediately.
   static void resetClient() {
     _client.close();
     _client = http.Client();
   }
+
+  /// Bumped by [abortFetch]; a fetch loop seeing a newer generation stops
+  /// issuing requests and drops results that arrive after the abort.
+  int _fetchGeneration = 0;
+
+  /// Abort the fetch in progress: closing the client fails hanging requests
+  /// immediately (a pull-to-refresh must not wait out a dead socket's request
+  /// timeout) and the generation change stops the remaining sources.
+  void abortFetch() {
+    _fetchGeneration++;
+    resetClient();
+  }
+
   /// A manual pull-to-refresh sets [forceFetch] to bypass the per-source
   /// [RSSSource.refreshMinutes] throttling window.
   static const _concurrency = 6;
@@ -101,7 +114,7 @@ class LocalServiceHandler extends ServiceHandler {
     }
     return _client
         .get(Uri.parse(url), headers: headers)
-        .timeout(const Duration(seconds: 20));
+        .timeout(const Duration(seconds: 10));
   }
 
   /// Fetch one feed and return its channel/feed title. Throws on errors.
@@ -132,25 +145,55 @@ class LocalServiceHandler extends ServiceHandler {
     return Tuple2(sources, groups);
   }
 
-  @override
-  Future<List<RSSItem>> fetchItems() async {
+  /// Fetch every source with a continuous pool of [_concurrency] workers and
+  /// hand each finished source's items to [onItems] right away (serialized),
+  /// so the feed shows a fast source's articles instead of waiting for the
+  /// slowest one. The old fixed batches also made a single slow source block
+  /// the next batch from even starting.
+  Future<void> fetchItemsIncremental(
+    Future<void> Function(List<RSSItem> items) onItems,
+  ) async {
     lastFetchIssuedRequest = false;
     lastFetchSucceeded = false;
     lastFailedSources = 0;
+    final generation = ++_fetchGeneration;
     final sourceMaps = await Global.db!.query("sources");
+    if (generation != _fetchGeneration) return;
     final limit = Store.sp.getInt(_keyFetchLimit) ?? 100;
-    final result = <RSSItem>[];
 
-    // Fetch sources in small parallel batches instead of strictly one-by-one.
-    for (var i = 0; i < sourceMaps.length; i += _concurrency) {
-      final batch = sourceMaps.skip(i).take(_concurrency);
-      final lists = await Future.wait(
-        batch.map((map) => _fetchSource(map, limit)),
-      );
-      for (final list in lists) result.addAll(list);
+    var chain = Future<void>.value();
+    void enqueue(List<RSSItem> items) {
+      if (items.isEmpty || generation != _fetchGeneration) return;
+      // Sort per source so the in-memory feed insertion stays date-ordered.
+      final sorted = List<RSSItem>.of(items)
+        ..sort((a, b) => b.date.compareTo(a.date));
+      chain = chain.then((_) => onItems(sorted));
     }
 
-    // Each source is already capped at [limit] by _parseFeed; do NOT truncate
+    var next = 0;
+    Future<void> worker() async {
+      while (next < sourceMaps.length) {
+        if (generation != _fetchGeneration) return;
+        final map = sourceMaps[next++];
+        final list = await _fetchSource(map, limit);
+        enqueue(list);
+      }
+    }
+
+    final workers = sourceMaps.length < _concurrency
+        ? sourceMaps.length
+        : _concurrency;
+    await Future.wait(List.generate(workers, (_) => worker()));
+    await chain;
+  }
+
+  @override
+  Future<List<RSSItem>> fetchItems() async {
+    final result = <RSSItem>[];
+    await fetchItemsIncremental((items) async {
+      result.addAll(items);
+    });
+    // Each source is already capped at [limit] by parseFeed; do NOT truncate
     // the merged list globally, or articles from older sources are silently
     // dropped when many sources are subscribed.
     result.sort((a, b) => b.date.compareTo(a.date));
