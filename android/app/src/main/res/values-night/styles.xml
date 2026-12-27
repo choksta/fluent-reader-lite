@@ -29,4 +29,7 @@
         <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">always</item>
     </style>
+    <!-- Dark counterpart of the in-app browser theme (isLightTheme=false):
+         WebView then reports prefers-color-scheme: dark in night mode. -->
+    <style name="InAppBrowserTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen" />
 </resources>

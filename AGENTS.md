@@ -128,6 +128,7 @@ lib/
 - **Do not add `file_picker`** to this old project — repeated AGP/Kotlin/AAR conflicts; OPML import is paste-text by design.
 - **No structural swap of the home large-title bar** (`CupertinoSliverNavigationBar` → `SliverToBoxAdapter`): it breaks collapse/glass/hero behavior and was rejected.
 - **Traffic/perf claims:** measure before optimizing. XML parse is ~24ms/feed; network dominates. The UI runs at ~109fps/P50 5ms — no "100x" headroom exists. Prefer ponytail-style minimal fixes.
+- **In-app browser theme:** in-reader link navigations (e.g. IT之家's comment "展开" page `m.ithome.com/comment/spread/`) open through url_launcher's `WebViewActivity` when `inAppBrowser` is on (`_onNavigate` in `article_page.dart`). On Android 13+ WebView derives `prefers-color-scheme` from the activity theme's `android:isLightTheme`; the plugin's manifest declares the framework dark `Theme.NoTitleBar.Fullscreen`, so publisher pages rendered dark even in light mode. `AndroidManifest.xml` overrides that activity with `@style/InAppBrowserTheme` (`tools:replace="android:theme"`): light in `values/styles.xml`, dark in `values-night/styles.xml`. Do not remove that override.
 - **Push:** use the Git Data API (`gh api`); git push is unreliable here. Windows `core.autocrlf` makes `git status`/`git diff` noisy — compare with `git hash-object --no-filters` or `git diff -w`; local git HEAD may lag remote, so never read release state from local git.
 
 ## Validation Checklist

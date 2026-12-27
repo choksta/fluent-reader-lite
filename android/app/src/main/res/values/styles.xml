@@ -37,6 +37,10 @@
         <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
         <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">always</item>
     </style>
+    <!-- Theme for url_launcher's in-app WebViewActivity (overridden in the
+         manifest). isLightTheme=true so WebView reports prefers-color-scheme:
+         light; values-night/styles.xml provides the dark counterpart. -->
+    <style name="InAppBrowserTheme" parent="@android:style/Theme.Light.NoTitleBar.Fullscreen" />
     <style name="ArticleWebView" parent="@android:style/Widget.WebView">
         <!-- The reader theme can differ from Android's theme. Keep the native
              thumb visible on both light and dark article backgrounds. -->

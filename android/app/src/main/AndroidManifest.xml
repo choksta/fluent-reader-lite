@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     package="me.hyliu.fluent_reader_lite">
     <!-- io.flutter.app.FlutterApplication is an android.app.Application that
          calls FlutterMain.startInitialization(this); in its onCreate method.
@@ -56,6 +57,14 @@
                     android:host="import" />
             </intent-filter>
         </activity>
+        <!-- url_launcher declares this with the framework dark Theme, which
+             makes its WebView report prefers-color-scheme: dark (WebView
+             follows the activity's isLightTheme) and publisher pages render in
+             night mode. Use our light/night-aware theme instead. -->
+        <activity
+            android:name="io.flutter.plugins.urllauncher.WebViewActivity"
+            android:theme="@style/InAppBrowserTheme"
+            tools:replace="android:theme" />
         <receiver
             android:name=".BgCheckReceiver"
             android:exported="true">
