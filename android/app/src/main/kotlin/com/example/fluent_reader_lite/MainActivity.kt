@@ -18,7 +18,7 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         applyEdgeToEdge()
         BgCheck.ensureScheduled(applicationContext)
-        maybeAskNotificationPermission()
+        maybeAskNotificationPermission(false)
     }
 
     // The Flutter engine re-applies system-bar appearance from Dart after the
@@ -38,8 +38,15 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "setEnabled" -> {
                     val enabled = call.arguments as? Boolean ?: true
-                    if (enabled) BgCheck.schedule(applicationContext, true)
-                    else BgCheck.cancel(applicationContext)
+                    if (enabled) {
+                        BgCheck.schedule(applicationContext, true)
+                        // Turning the switch back on must be able to ask for
+                        // the notification permission again (it was previously
+                        // requested once on first launch only).
+                        maybeAskNotificationPermission(true)
+                    } else {
+                        BgCheck.cancel(applicationContext)
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -47,11 +54,11 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun maybeAskNotificationPermission() {
+    private fun maybeAskNotificationPermission(force: Boolean) {
         if (Build.VERSION.SDK_INT < 33) return
         if (!BgCheck.isEnabled(this)) return
         val sp = getSharedPreferences("frlite_bg", MODE_PRIVATE)
-        if (sp.getBoolean("perm_asked", false)) return
+        if (!force && sp.getBoolean("perm_asked", false)) return
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         ) return

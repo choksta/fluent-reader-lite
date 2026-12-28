@@ -128,6 +128,7 @@ function setupScrollTracking(trackRead) {
     let sentRead = false
     let lastSave = 0
     let lastY = null
+    let saveTimer = null
     const markRead = () => {
         if (sentRead || !trackRead) return
         sentRead = true
@@ -139,8 +140,23 @@ function setupScrollTracking(trackRead) {
         if (el.scrollHeight - el.clientHeight <= 4) markRead()
     }
     if (trackRead) {
-        requestAnimationFrame(checkShort)
-        window.addEventListener("load", () => setTimeout(checkShort, 300), { once: true })
+        // Wait for lazy images to settle before deciding the page fits one
+        // screen: at first paint an image-only article can still be 0px tall
+        // and would otherwise be marked read the moment it opens.
+        window.addEventListener("load", () => {
+            let tries = 0
+            const timer = setInterval(() => {
+                const imgs = document.images
+                let pending = false
+                for (let i = 0; i < imgs.length; i++) {
+                    if (!imgs[i].complete) { pending = true; break }
+                }
+                if (++tries > 40 || !pending) {
+                    clearInterval(timer)
+                    if (!pending) checkShort()
+                }
+            }, 250)
+        }, { once: true })
     }
 
     window.addEventListener("scroll", () => {
@@ -158,6 +174,13 @@ function setupScrollTracking(trackRead) {
             lastSave = now
             postStatus("pos:" + f.toFixed(4))
         }
+        // Trailing save: a short scroll inside the throttle window used to be
+        // dropped when the reader left the article right after it stopped.
+        clearTimeout(saveTimer)
+        saveTimer = setTimeout(() => {
+            lastSave = Date.now()
+            postStatus("pos:" + scrollFraction().toFixed(4))
+        }, 350)
         if (f >= 0.97) markRead()
     }, { passive: true })
 }
@@ -291,6 +314,12 @@ function setupImageViewer(topInset, bottomInset) {
         e.preventDefault()
         if (e.touches.length === 0) {
             dragging = false
+            // After a pinch/drag `moved` stays true; the close button must
+            // still work regardless of the previous gesture state.
+            if (e.target === closeBtn) {
+                close()
+                return
+            }
             if (!moved) {
                 if (scale > 1.01) reset()
                 else close()
@@ -314,6 +343,24 @@ function setupImageViewer(topInset, bottomInset) {
     })
 }
 
+// Reading typography (font size / line height / margins / justify / serif).
+// Also callable in place so the tablet split view updates the open article
+// when the settings page changes one of these values.
+function applyTypography(t) {
+    const root = document.documentElement
+    if (t.fontSize) {
+        root.style.fontSize = t.fontSize + "px"
+    }
+    if (t.lineHeight) {
+        root.style.setProperty("--article-line-height", String(t.lineHeight))
+    }
+    if (t.margin) {
+        root.style.setProperty("--article-margin", Math.round(t.margin) + "px")
+    }
+    root.classList.toggle("justify", !!t.justify)
+    root.classList.toggle("serif", !!t.serif)
+}
+
 async function renderArticle() {
     const payload = document.getElementById("article-data")
     const data = JSON.parse(payload.textContent)
@@ -333,15 +380,7 @@ async function renderArticle() {
         root.classList.add("sys-wght")
     }
 
-    const layoutRoot = document.documentElement
-    if (data.lineHeight) {
-        layoutRoot.style.setProperty("--article-line-height", String(data.lineHeight))
-    }
-    if (data.margin) {
-        layoutRoot.style.setProperty("--article-margin", Math.round(data.margin) + "px")
-    }
-    layoutRoot.classList.toggle("justify", !!data.justify)
-    layoutRoot.classList.toggle("serif", !!data.serif)
+    applyTypography(data)
 
     const article = await getArticle(data)
     const dom = new DOMParser().parseFromString(data.header, "text/html")

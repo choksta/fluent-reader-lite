@@ -62,6 +62,16 @@ abstract class Global {
   }
 
   static void _initContents() async {
+    try {
+      await _initContentsInner();
+    } catch (exp) {
+      // A broken database or migration must not escape an async void and
+      // leave the UI spinning with no trace; keep the error in the log.
+      Store.setErrorLog("init: $exp");
+    }
+  }
+
+  static Future<void> _initContentsInner() async {
     db = await DatabaseHelper.getDatabase();
     final cutoff = DateTime.now()
         .subtract(Duration(days: globalModel!.keepItemsDays))
@@ -82,17 +92,7 @@ abstract class Global {
     if (expired.isNotEmpty) {
       Store.removeReadPositions(expired.map((r) => r["iid"] as String));
     }
-    // The local asset server only backs article rendering. If its port is still
-    // held by a previous instance, serve() throws — and letting that propagate
-    // would skip every step below, leaving the UI on a spinner forever.
-    try {
-      server = Jaguar(address: "127.0.0.1", port: 9000);
-      server!.addRoute(serveFlutterAssets());
-      await server!.serve();
-    } catch (exp) {
-      server = null;
-      Store.setErrorLog("article server: $exp");
-    }
+    await startServer();
     await sourcesModel!.init();
     await feedsModel!.all.init();
     if (globalModel!.syncOnStart) {
@@ -106,6 +106,20 @@ abstract class Global {
       }
     }
     Utils.cleanupImageCache();
+  }
+
+  /// The local asset server only backs article rendering. If its port is still
+  /// held by a previous instance, serve() throws — and letting that propagate
+  /// would skip every step below, leaving the UI on a spinner forever.
+  static Future<void> startServer() async {
+    try {
+      server = Jaguar(address: "127.0.0.1", port: 9000);
+      server!.addRoute(serveFlutterAssets());
+      await server!.serve();
+    } catch (exp) {
+      server = null;
+      Store.setErrorLog("article server: $exp");
+    }
   }
 
   static Brightness currentBrightness(BuildContext context) {

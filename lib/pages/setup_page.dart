@@ -29,6 +29,12 @@ class SetupPage extends StatelessWidget {
     Global.syncModel!.checkHasService();
     if (!context.mounted) return;
     final navigator = Navigator.of(context);
+    if (embedded) {
+      // Opened from settings: just return one level instead of popping the
+      // whole settings stack back to the feed list.
+      navigator.pop();
+      return;
+    }
     // Return to the reading UI (drop the setup/config stack).
     while (navigator.canPop()) navigator.pop();
   }

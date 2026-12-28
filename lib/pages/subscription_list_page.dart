@@ -349,7 +349,8 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
           sources = [];
           for (var sid in sids!) {
             final source = Global.sourcesModel!.getSource(sid);
-            if (!unreadOnly || source!.unreadCount > 0) {
+            if (source == null) continue;
+            if (!unreadOnly || source.unreadCount > 0) {
               sources.add(source);
             }
           }
@@ -412,7 +413,7 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
             builder: (context, sourcesModel, child) {
               var count = sids!
                   .map((sid) => sourcesModel.getSource(sid))
-                  .fold(0, (dynamic c, s) => c + s!.unreadCount);
+                  .fold(0, (dynamic c, s) => c + (s?.unreadCount ?? 0));
               return SliverToBoxAdapter(
                 child: MyListTile(
                   title: Flexible(

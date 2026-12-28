@@ -44,9 +44,15 @@ class _OpmlPageState extends State<OpmlPage> {
     if (!mounted || content == null || content.trim().isEmpty) return;
     setState(() { _busy = true; });
     try {
-      final sources = Opml.parse(content);
+      final parsed = Opml.parse(content);
+      // Re-importing an OPML file must not reset settings of feeds that are
+      // already subscribed (hidden, reading layout, refresh interval, title).
+      final existingIds =
+          Global.sourcesModel!.getSources().map((s) => s.id).toSet();
+      final sources =
+          parsed.where((s) => !existingIds.contains(s.id)).toList();
       if (sources.isNotEmpty) {
-        await Global.sourcesModel!.putAll(sources, force: true);
+        await Global.sourcesModel!.putAll(sources);
         await Global.syncModel!.syncWithService(force: true);
       }
       if (!mounted) return;

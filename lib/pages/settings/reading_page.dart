@@ -2,6 +2,7 @@ import 'package:fluent_reader_lite/components/reader_page_scaffold.dart';
 import 'package:fluent_reader_lite/components/list_tile_group.dart';
 import 'package:fluent_reader_lite/components/my_list_tile.dart';
 import 'package:fluent_reader_lite/generated/l10n.dart';
+import 'package:fluent_reader_lite/pages/article_page.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -19,6 +20,10 @@ class _ReadingPageState extends State<ReadingPage> {
   bool _serif = Store.getArticleSerif();
   bool _scrollRead = Store.getScrollRead();
   bool _swipeNav = Store.getSwipeNav();
+
+  void _typographyChanged() {
+    ArticlePage.state.currentState?.applyTypographyFromStore();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +47,7 @@ class _ReadingPageState extends State<ReadingPage> {
               divisions: 13,
               value: _fontSize.toDouble(),
               onChanged: (v) { setState(() { _fontSize = v.toInt(); }); },
-              onChangeEnd: (v) { Store.setArticleFontSize(v.toInt()); },
+              onChangeEnd: (v) { Store.setArticleFontSize(v.toInt()); _typographyChanged(); },
             )),
             trailingChevron: false,
             withDivider: false,
@@ -66,6 +71,7 @@ class _ReadingPageState extends State<ReadingPage> {
                 final h = (v * 10).round() / 10;
                 setState(() { _lineHeight = h; });
                 Store.setArticleLineHeight(h);
+                _typographyChanged();
               },
             )),
             trailingChevron: false,
@@ -84,7 +90,7 @@ class _ReadingPageState extends State<ReadingPage> {
               divisions: 7,
               value: _margin.toDouble(),
               onChanged: (v) { setState(() { _margin = v.toInt(); }); },
-              onChangeEnd: (v) { Store.setArticleMargin(v.toInt()); },
+              onChangeEnd: (v) { Store.setArticleMargin(v.toInt()); _typographyChanged(); },
             )),
             trailingChevron: false,
             withDivider: false,
@@ -93,7 +99,7 @@ class _ReadingPageState extends State<ReadingPage> {
             title: Text(S.of(context).justifyText),
             trailing: CupertinoSwitch(
               value: _justify,
-              onChanged: (v) { setState(() { _justify = v; }); Store.setArticleJustify(v); },
+              onChanged: (v) { setState(() { _justify = v; }); Store.setArticleJustify(v); _typographyChanged(); },
             ),
             trailingChevron: false,
           ),
@@ -101,7 +107,7 @@ class _ReadingPageState extends State<ReadingPage> {
             title: Text(S.of(context).serifFont),
             trailing: CupertinoSwitch(
               value: _serif,
-              onChanged: (v) { setState(() { _serif = v; }); Store.setArticleSerif(v); },
+              onChanged: (v) { setState(() { _serif = v; }); Store.setArticleSerif(v); _typographyChanged(); },
             ),
             trailingChevron: false,
             withDivider: false,

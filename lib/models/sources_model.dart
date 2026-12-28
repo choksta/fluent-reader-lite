@@ -100,6 +100,9 @@ class SourcesModel with ChangeNotifier {
 
   Future<void> put(RSSSource source, {force = false}) async {
     if (_deleted.containsKey(source.id) && !force) return;
+    // A forced put (re-adding a previously deleted feed) clears the tombstone:
+    // otherwise every later edit through put() would be silently ignored.
+    _deleted.remove(source.id);
     _sources[source.id] = source;
     notifyListeners();
     await Global.db!.insert(
@@ -120,6 +123,7 @@ class SourcesModel with ChangeNotifier {
     Batch batch = Global.db!.batch();
     for (var source in sources) {
       if (_deleted.containsKey(source.id) && !force) continue;
+      _deleted.remove(source.id);
       _sources[source.id] = source;
       batch.insert(
         "sources",
@@ -155,8 +159,9 @@ class SourcesModel with ChangeNotifier {
   Future<void> removeSources(Iterable<String?> ids) async {
     final batch = Global.db!.batch();
     final removedIids = <String>[];
+    final removedSids = <String>[];
     for (var id in ids) {
-      if (!_sources.containsKey(id)) continue;
+      if (id == null || !_sources.containsKey(id)) continue;
       var source = _sources[id];
       final rows = await Global.db!.query(
         "items",
@@ -179,10 +184,29 @@ class SourcesModel with ChangeNotifier {
       );
       _sources.remove(id);
       _deleted[id] = source;
+      removedSids.add(id);
     }
     await batch.commit(noResult: true);
-    if (removedIids.isNotEmpty) Store.removeReadPositions(removedIids);
-    Global.feedsModel!.initAll();
+    if (removedSids.isNotEmpty) {
+      if (removedIids.isNotEmpty) Store.removeReadPositions(removedIids);
+      // Drop the deleted ids from groups/uncategorized too; a stale id crashes
+      // the group list after a restart (source lookup returns null).
+      final gm = Global.groupsModel!;
+      final idsSet = removedSids.toSet();
+      final pruned = <String?, List<String?>>{};
+      var groupsChanged = false;
+      gm.groups.forEach((key, sids) {
+        final next = sids.where((sid) => !idsSet.contains(sid)).toList();
+        if (next.length != sids.length) groupsChanged = true;
+        pruned[key] = next;
+      });
+      if (groupsChanged) gm.groups = pruned;
+      if (gm.uncategorized != null) gm.updateUncategorized(force: true);
+      // Only reload the feed lists when a source was actually removed: an
+      // empty diff during a normal sync used to reset the loaded pages back
+      // to the first 50 items.
+      Global.feedsModel!.initAll();
+    }
     notifyListeners();
   }
 

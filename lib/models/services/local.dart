@@ -331,6 +331,16 @@ class LocalServiceHandler extends ServiceHandler {
     String? etag,
     String? lastModified,
   ) async {
+    // Mirror into the in-memory source: edits (rename, openTarget, hidden,
+    // favicon) later write a cloned object back wholesale, which would
+    // otherwise restore stale etag/lastFetched values and lose conditional
+    // requests until the next sync.
+    final mem = Global.sourcesModel?.getSource(sid);
+    if (mem != null) {
+      mem.lastFetched = fetched.millisecondsSinceEpoch;
+      mem.etag = etag;
+      mem.lastModified = lastModified;
+    }
     await Global.db!.update(
       "sources",
       {

@@ -290,13 +290,14 @@ class _ItemListPageState extends State<ItemListPage> {
 
   bool _onScroll(ScrollNotification scrollInfo) {
     var feed = getFeed();
-    if (!ModalRoute.of(context)!.isCurrent ||
-        !feed.initialized ||
-        feed.loading ||
-        feed.allLoaded) {
-      return true;
-    }
-    if (scrollInfo.metrics.extentAfter == 0.0 &&
+    // Never consume the notification: the home page listens above us to drive
+    // the floating tab bar, and returning true here stopped it whenever the
+    // feed was already fully loaded (the common <=50 article case).
+    if (ModalRoute.of(context)!.isCurrent &&
+        feed.initialized &&
+        !feed.loading &&
+        !feed.allLoaded &&
+        scrollInfo.metrics.extentAfter == 0.0 &&
         scrollInfo.metrics.pixels >= scrollInfo.metrics.maxScrollExtent * 0.8 &&
         (lastLoadedMore == null ||
             DateTime.now().difference(lastLoadedMore!).inSeconds > 1)) {

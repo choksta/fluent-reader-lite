@@ -38,6 +38,11 @@ class RSSFeed {
       ? sids!.contains(sid)
       : Global.sourcesModel!.getSource(sid)?.hidden == false;
 
+  // SQLite's UPPER()/LIKE only fold ASCII; keywords outside ASCII are matched
+  // in Dart via testItem() instead (SQL then applies only the other filters).
+  bool get _searchInDart =>
+      search != "" && _upperSearch.codeUnits.any((c) => c > 127);
+
   Set<String> get effectiveSourceIds => sids!.isNotEmpty
       ? Set.of(sids!)
       : Global.sourcesModel!
@@ -62,23 +67,25 @@ class RSSFeed {
       where.add("starred = 1");
     }
     if (search != "") {
-      // Full-text across title, snippet and the plain-text body. Searching
-      // raw `content` matched HTML markup ("p", "class", "href") instead of
-      // prose; contentText stores tags stripped at write time.
-      where.add(
-        "(UPPER(title) LIKE ? ESCAPE '\\' OR UPPER(snippet) LIKE ? ESCAPE '\\' "
-        "OR UPPER(contentText) LIKE ? ESCAPE '\\')",
-      );
-      // Escape LIKE wildcards so a literal % or _ in the query matches itself
-      // instead of acting as a wildcard.
-      var escaped = _upperSearch
-          .replaceAll("\\", "\\\\")
-          .replaceAll("%", "\\%")
-          .replaceAll("_", "\\_");
-      var keyword = "%$escaped%";
-      whereArgs.add(keyword);
-      whereArgs.add(keyword);
-      whereArgs.add(keyword);
+      if (!_searchInDart) {
+        // Full-text across title, snippet and the plain-text body. Searching
+        // raw `content` matched HTML markup ("p", "class", "href") instead of
+        // prose; contentText stores tags stripped at write time.
+        where.add(
+          "(UPPER(title) LIKE ? ESCAPE '\\' OR UPPER(snippet) LIKE ? ESCAPE '\\' "
+          "OR UPPER(contentText) LIKE ? ESCAPE '\\')",
+        );
+        // Escape LIKE wildcards so a literal % or _ in the query matches itself
+        // instead of acting as a wildcard.
+        var escaped = _upperSearch
+            .replaceAll("\\", "\\\\")
+            .replaceAll("%", "\\%")
+            .replaceAll("_", "\\_");
+        var keyword = "%$escaped%";
+        whereArgs.add(keyword);
+        whereArgs.add(keyword);
+        whereArgs.add(keyword);
+      }
       if (searchDays > 0) {
         final cutoff = DateTime.now()
             .subtract(Duration(days: searchDays))
@@ -104,19 +111,34 @@ class RSSFeed {
     return true;
   }
 
+  Future<List<RSSItem>> _queryPage(
+      Tuple2<String, List<Object>> predicates, int offset) async {
+    if (_searchInDart) {
+      final all = (await Global.db!.query(
+        "items",
+        orderBy: "date DESC",
+        where: predicates.item1,
+        whereArgs: predicates.item2,
+      )).map((m) => RSSItem.fromMap(m)).where(testItem).toList();
+      return all.skip(offset).take(_LOAD_LIMIT).toList();
+    }
+    return (await Global.db!.query(
+      "items",
+      orderBy: "date DESC",
+      limit: _LOAD_LIMIT,
+      offset: offset,
+      where: predicates.item1,
+      whereArgs: predicates.item2,
+    )).map((m) => RSSItem.fromMap(m)).toList();
+  }
+
   Future<void> init() async {
     // A settings change must supersede an in-flight initial or paginated load.
     final generation = ++_loadGeneration;
     loading = true;
     try {
       var predicates = _getPredicates();
-      var items = (await Global.db!.query(
-        "items",
-        orderBy: "date DESC",
-        limit: _LOAD_LIMIT,
-        where: predicates.item1,
-        whereArgs: predicates.item2,
-      )).map((m) => RSSItem.fromMap(m)).toList();
+      var items = await _queryPage(predicates, 0);
       if (generation != _loadGeneration) return;
       allLoaded = items.length < _LOAD_LIMIT;
       Global.itemsModel!.loadItems(items);
@@ -143,20 +165,19 @@ class RSSFeed {
         final item = Global.itemsModel!.getItem(iid);
         return item != null && testItem(item) ? count + 1 : count;
       });
-      var items = (await Global.db!.query(
-        "items",
-        orderBy: "date DESC",
-        limit: _LOAD_LIMIT,
-        offset: offset,
-        where: predicates.item1,
-        whereArgs: predicates.item2,
-      )).map((m) => RSSItem.fromMap(m)).toList();
+      var items = await _queryPage(predicates, offset);
       if (generation != _loadGeneration) return;
       if (items.length < _LOAD_LIMIT) {
         allLoaded = true;
       }
       Global.itemsModel!.loadItems(items);
-      iids.addAll(items.map((i) => i.id).cast<String>());
+      // A page fetched while new items were being inserted can overlap the
+      // loaded range; skip ids already in the list instead of showing dupes.
+      final existing = iids.toSet();
+      iids.addAll(items
+          .map((i) => i.id)
+          .cast<String>()
+          .where((id) => !existing.contains(id)));
     } finally {
       if (generation == _loadGeneration) {
         loading = false;
