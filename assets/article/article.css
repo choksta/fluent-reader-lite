@@ -1,6 +1,7 @@
 html, body {
-    /* Use the device system font instead of WebView's generic sans-serif. */
-    font-family: system-ui, -apple-system, "Roboto", "Noto Sans CJK SC", sans-serif;
+    /* Generic sans-serif resolves through the OEM font config (MiSans,
+       OPPO Sans, ...), so the system font family and wght axis apply. */
+    font-family: sans-serif;
 }
 html.serif, html.serif #main {
     font-family: Georgia, "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", serif;

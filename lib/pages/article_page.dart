@@ -276,19 +276,13 @@ class ArticlePageState extends State<ArticlePage> {
             // as a visible top jump when switching modes.
             if (mounted && _rawWebPage) {
               _injectRawPagePadding();
-              _injectRawScrollHook();
-              _injectRawFontWeight();
             }
           },
           onPageFinished: (_) {
             if (mounted) _onWebpageReady();
-            // Raw pages get their padding from JS, like the reader layouts do.
-            // Keeping the WebView full-screen means the bar area still shows
-            // page content through the glass instead of a dead white band.
-            if (mounted && _rawWebPage) {
-              _pagePaddingInjected = false;
-              _injectRawPagePadding();
-            }
+            // onPageStarted already ran for this document (and again on any
+            // redirect). Re-injecting padding on finish duplicated the full-DOM
+            // fixed-bar scan during first paint.
             if (mounted && _rawWebPage) _injectRawScrollHook();
             if (mounted && _rawWebPage) _injectRawFontWeight();
             // Re-inject on every finish: publisher pages often redirect or
@@ -422,13 +416,19 @@ class ArticlePageState extends State<ArticlePage> {
       // the WebView viewport (which produced a large empty gap). Repeat a few
       // times because those bars mount asynchronously after page load.
       'function shift(){var all=document.querySelectorAll("body *");'
+      'var found=0;'
       'for(var i=0;i<all.length;i++){var e=all[i];'
       'if(e.getAttribute("data-bar-shifted"))continue;'
       'var cs=window.getComputedStyle(e);'
       'if(cs.position==="fixed"&&parseFloat(cs.bottom)<=1){'
       'e.style.setProperty("transform","translateY(-${toolbarHeight}px)","important");'
-      'e.setAttribute("data-bar-shifted","1");}}}'
-      'var m=0,u=setInterval(function(){shift();if(++m>20)clearInterval(u)},100);})();',
+      'e.setAttribute("data-bar-shifted","1");found++;}}'
+      'return found;}'
+      // Stop early once no new pinned bars appear: scanning every element of
+      // a long article 20 times competed with image lazy-loading on first paint.
+      'var m=0,miss=0,u=setInterval(function(){'
+      'var n=shift();miss=n>0?0:miss+1;'
+      'if(++m>8||miss>=3)clearInterval(u)},100);})();',
     );
   }
 
@@ -644,6 +644,24 @@ class ArticlePageState extends State<ArticlePage> {
       _target == SourceOpenTarget.Webpage ||
       _target == SourceOpenTarget.External;
 
+  /// IT之家's RSS links point to www.ithome.com; on mobile UA its ua.min.js
+  /// client-side redirects to m.ithome.com, which costs a whole extra desktop
+  /// page load (HTML + scripts) before the mobile article even starts. Go
+  /// straight to the mobile URL using the site's own mapping.
+  Uri _rawRequestUri(String link) {
+    final uri = Uri.tryParse(link);
+    if (uri != null && uri.host == 'www.ithome.com') {
+      final m = RegExp(r'^/(\d+)/(\d+)/(\d+)\.htm$')
+          .firstMatch(uri.path);
+      if (m != null) {
+        return Uri.parse(
+          'https://m.ithome.com/html/${m.group(1)}${m.group(2)}${m.group(3)}.htm',
+        );
+      }
+    }
+    return Uri.parse(link);
+  }
+
   void _loadOpenTarget(RSSItem item, RSSSource? source) {
     requestId += 1;
     loaded = _ArticleLoadState.Loading;
@@ -661,7 +679,7 @@ class ArticlePageState extends State<ArticlePage> {
       case SourceOpenTarget.Webpage:
       case SourceOpenTarget.External:
         loadRequest(
-          Uri.parse(item.link),
+          _rawRequestUri(item.link),
           restoreFraction: Store.getReadPosition('raw:${item.id}'),
         );
         break;
