@@ -184,7 +184,6 @@ class ReaderListScrollbar extends StatelessWidget {
     return MediaQuery(
       data: scrollbarMediaQuery,
       child: CupertinoScrollbar(
-        controller: controller,
         child: MediaQuery(
           data: contentMediaQuery,
           child: Builder(

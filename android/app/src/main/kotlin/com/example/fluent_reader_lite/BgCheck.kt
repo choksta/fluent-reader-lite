@@ -12,7 +12,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
-import android.os.PowerManager
 import android.os.SystemClock
 import java.net.HttpURLConnection
 import java.net.URL
@@ -77,23 +76,10 @@ object BgCheck {
         state(c).edit().putBoolean("scheduled", false).apply()
     }
 
-    private fun existingPendingIntent(c: Context): PendingIntent? {
-        val intent = Intent(c, BgCheckReceiver::class.java).setAction(ACTION)
-        val flags = PendingIntent.FLAG_NO_CREATE or
-            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-        return PendingIntent.getBroadcast(c, 0, intent, flags)
-    }
-
     fun ensureScheduled(c: Context) {
         val scheduled = state(c).getBoolean("scheduled", false)
-        // The system drops alarms on force-stop / package update while the
-        // persisted flag stays true, so check the alarm itself is still there.
-        val alarmAlive = existingPendingIntent(c) != null
-        if (isEnabled(c)) {
-            if (!scheduled || !alarmAlive) schedule(c, true)
-        } else if (scheduled) {
-            cancel(c)
-        }
+        if (isEnabled(c) && !scheduled) schedule(c)
+        else if (!isEnabled(c) && scheduled) cancel(c)
     }
 
     fun checkAndNotify(context: Context) {
@@ -103,7 +89,7 @@ object BgCheck {
         try {
             val db = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY)
             db.use { d ->
-                val c = d.rawQuery("SELECT sid, url, latest FROM sources WHERE hidden = 0", null)
+                val c = d.rawQuery("SELECT sid, url, latest FROM sources", null)
                 c.use { cur ->
                     while (cur.moveToNext()) {
                         val sid = cur.getString(0) ?: continue
@@ -116,11 +102,9 @@ object BgCheck {
         } catch (_: Throwable) {
             return
         }
-        val st = state(context)
         var changed = 0
         var firstTitle: String? = null
-        val seenEdits = st.edit()
-        for ((sid, url, latest) in sources) {
+        for ((_, url, latest) in sources) {
             if (latest <= 0) continue
             try {
                 val conn = URL(url).openConnection() as HttpURLConnection
@@ -143,20 +127,14 @@ object BgCheck {
                 val body = conn.inputStream.use { readLimited(it) }
                 conn.disconnect()
                 val newest = newestDate(body) ?: continue
-                // Remember what we already alerted for: while the user does
-                // not open the app, `latest` in the DB never moves, so
-                // comparing with it alone re-alerted every hour.
-                val seen = st.getLong("seen_$sid", 0L)
-                if (newest > latest && newest > seen) {
+                if (newest > latest) {
                     changed++
-                    seenEdits.putLong("seen_$sid", newest)
-                    if (firstTitle == null) firstTitle = newestItemTitle(body)
+                    if (firstTitle == null) firstTitle = firstItemTitle(body)
                 }
             } catch (_: Throwable) {
                 // One unreachable source must not block the rest.
             }
         }
-        seenEdits.apply()
         if (changed > 0) notify(context, changed, firstTitle)
     }
 
@@ -201,16 +179,10 @@ object BgCheck {
 
     private fun datesIn(body: String, tag: String): List<String> {
         val out = ArrayList<String>()
-        // Allow the text to be wrapped in CDATA: some feeds publish
-        // <pubDate><![CDATA[...]]></pubDate>, which the plain pattern missed.
-        val p = Pattern.compile(
-            "<$tag[^>]*>\\s*(?:<!\\[CDATA\\[)?\\s*([^<]*?)\\s*(?:\\]\\]>)?\\s*</$tag>",
-            Pattern.CASE_INSENSITIVE,
-        )
+        val p = Pattern.compile("<$tag[^>]*>([^<]+)</$tag>", Pattern.CASE_INSENSITIVE)
         val m = p.matcher(body)
         while (m.find()) {
-            val v = m.group(1)?.trim()
-            if (!v.isNullOrEmpty()) out.add(v)
+            m.group(1)?.let { out.add(it.trim()) }
         }
         return out
     }
@@ -220,7 +192,6 @@ object BgCheck {
         var raws = datesIn(body, "pubDate")
         if (raws.isEmpty()) raws = datesIn(body, "published")
         if (raws.isEmpty()) raws = datesIn(body, "updated")
-        if (raws.isEmpty()) raws = datesIn(body, "dc:date")
         for (raw in raws) {
             val d = parseDate(raw) ?: continue
             if (newest == null || d > newest) newest = d
@@ -228,11 +199,18 @@ object BgCheck {
         return newest
     }
 
-    private fun titleOf(block: String): String? {
+    private fun firstItemTitle(body: String): String? {
+        val item = Pattern.compile("<item[ >].*?</item>", Pattern.DOTALL).matcher(body)
+        val entry = Pattern.compile("<entry[ >].*?</entry>", Pattern.DOTALL).matcher(body)
+        val block = when {
+            item.find() -> item.group(0)
+            entry.find() -> entry.group(0)
+            else -> return null
+        }
         val t = Pattern.compile(
             "<title[^>]*>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?</title>",
             Pattern.DOTALL or Pattern.CASE_INSENSITIVE,
-        ).matcher(block)
+        ).matcher(block!!)
         if (!t.find()) return null
         val title = t.group(1)
             ?.replace(Regex("<[^>]+>"), "")
@@ -246,34 +224,6 @@ object BgCheck {
         return if (title.length > 40) title.take(40) + "…" else title
     }
 
-    /** Title of the entry with the newest date (not just the first entry). */
-    private fun newestItemTitle(body: String): String? {
-        val itemM = Pattern.compile("<item[ >].*?</item>", Pattern.DOTALL).matcher(body)
-        val entryM = Pattern.compile("<entry[ >].*?</entry>", Pattern.DOTALL).matcher(body)
-        var best: String? = null
-        var bestDate = Long.MIN_VALUE
-        fun consider(block: String) {
-            val d = newestDate(block) ?: return
-            if (d > bestDate) {
-                bestDate = d
-                best = block
-            }
-        }
-        var found = false
-        while (itemM.find()) {
-            found = true
-            consider(itemM.group(0))
-        }
-        if (!found) {
-            while (entryM.find()) {
-                found = true
-                consider(entryM.group(0))
-            }
-        }
-        val block = best ?: return null
-        return titleOf(block)
-    }
-
     private fun notify(context: Context, count: Int, title: String?) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -282,11 +232,10 @@ object BgCheck {
         ) {
             return
         }
-        val zh = Locale.getDefault().language.startsWith("zh")
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                if (zh) "新文章" else "New articles",
+                "新文章",
                 NotificationManager.IMPORTANCE_DEFAULT,
             )
             nm.createNotificationChannel(ch)
@@ -297,12 +246,10 @@ object BgCheck {
         val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
         val pi = PendingIntent.getActivity(context, 0, launch, piFlags)
-        val text = if (zh) {
-            if (!title.isNullOrEmpty()) "有 $count 个订阅源有新文章：$title"
-            else "有 $count 个订阅源有新文章"
+        val text = if (!title.isNullOrEmpty()) {
+            "有 $count 个订阅源有新文章：$title"
         } else {
-            if (!title.isNullOrEmpty()) "$count feeds have new articles: $title"
-            else "$count feeds have new articles"
+            "有 $count 个订阅源有新文章"
         }
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(context, CHANNEL_ID)
@@ -316,7 +263,6 @@ object BgCheck {
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
             .setContentIntent(pi)
         try {
             nm.notify(NOTIFY_ID, builder.build())
@@ -328,30 +274,17 @@ object BgCheck {
 
 class BgCheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
-            intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
-        ) {
-            // Both clear the alarm behind our back; re-arm from the real
-            // state instead of trusting the persisted flag.
-            BgCheck.ensureScheduled(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            BgCheck.schedule(context)
             return
         }
         if (!BgCheck.isEnabled(context)) return
         val pending = goAsync()
         Thread {
-            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            val lock = pm?.newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK, "frlite:bgcheck"
-            )
             try {
-                lock?.acquire(10 * 60 * 1000L)
                 BgCheck.checkAndNotify(context.applicationContext)
             } catch (_: Throwable) {
             } finally {
-                try {
-                    lock?.release()
-                } catch (_: Throwable) {
-                }
                 pending.finish()
             }
         }.start()

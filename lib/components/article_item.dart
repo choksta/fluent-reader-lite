@@ -9,7 +9,6 @@ import 'package:fluent_reader_lite/models/source.dart';
 import 'package:fluent_reader_lite/pages/article_page.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
-import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
 import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -96,25 +95,16 @@ class _ArticleItemState extends State<ArticleItem> {
     Navigator.of(context, rootNavigator: true).popUntil((route) {
       return route.isFirst;
     });
-    final external = widget.source?.openTarget == SourceOpenTarget.External;
-    // Scroll-to-read defers the read mark to the reader reaching the end;
-    // external links leave the app so there is nothing to wait for.
-    if (!widget.item.hasRead && (!Store.getScrollRead() || external)) {
+    if (!widget.item.hasRead) {
       Global.itemsModel!.updateItem(widget.item.id, read: true);
     }
-    if (external) {
+    if (widget.source?.openTarget == SourceOpenTarget.External) {
       launch(widget.item.link, forceSafariVC: false, forceWebView: false);
     } else {
       ArticleFocusScope.maybeOf(context)?.showArticle();
       var isSource = Navigator.of(context).canPop();
-      final articleState = ArticlePage.state.currentState;
-      final articleRoute =
-          articleState == null ? null : ModalRoute.of(articleState.context);
-      // Only reuse the mounted reader while its route is actually on top: a
-      // page popped a moment ago is still mounted during the exit animation
-      // and would swallow the tap into a dying state.
-      if (articleState != null && articleRoute?.isCurrent == true) {
-        articleState.loadNewItem(
+      if (ArticlePage.state.currentWidget != null) {
+        ArticlePage.state.currentState!.loadNewItem(
           widget.item.id,
           isSource: isSource,
         );

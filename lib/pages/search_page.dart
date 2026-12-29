@@ -22,15 +22,10 @@ class _SearchPageState extends State<SearchPage> {
   late final TextEditingController _controller;
   late List<String> _history;
   bool _hasText = false;
-  bool _initialized = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // ModalRoute.of reads an InheritedWidget, which is illegal in initState
-    // (asserts in debug/profile). Initialize on the first dependency pass.
-    if (_initialized) return;
-    _initialized = true;
+  void initState() {
+    super.initState();
     final args = ModalRoute.of(context)?.settings.arguments;
     _controller = TextEditingController(text: args is String ? args : '');
     _hasText = _controller.text.trim().isNotEmpty;
@@ -39,7 +34,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   void dispose() {
-    if (_initialized) _controller.dispose();
+    _controller.dispose();
     super.dispose();
   }
 

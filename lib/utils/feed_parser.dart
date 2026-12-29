@@ -9,7 +9,7 @@ import 'package:xml/xml.dart' as xml;
 List<RSSItem> parseFeed(String xmlText, String sourceId, int limit) {
   final root = xml.XmlDocument.parse(xmlText).rootElement;
   final isAtom = root.name.local == "feed";
-  final entries = _elements(root, isAtom ? ["entry"] : ["item"]);
+  final entries = _elements(root, isAtom ? ["entry"] : ["item"]).take(limit);
 
   final items = <RSSItem>[];
   for (final entry in entries) {
@@ -42,9 +42,7 @@ List<RSSItem> parseFeed(String xmlText, String sourceId, int limit) {
       source: sourceId,
       title: _stripCdata(title),
       link: link ?? "",
-      // Undated entries use a stable epoch fallback instead of now(): a
-      // fresh now() every fetch made them look newest and self-heal-loop.
-      date: date ?? DateTime.fromMillisecondsSinceEpoch(0),
+      date: date,
       content: content,
       snippet: snippet,
       creator: creator == null ? null : _stripCdata(creator),
@@ -59,10 +57,7 @@ List<RSSItem> parseFeed(String xmlText, String sourceId, int limit) {
     if (thumb != null) item.thumb = thumb;
     items.add(item);
   }
-  // Sort before applying the limit: taking the first N document entries
-  // dropped every new article on feeds that publish oldest-first.
-  items.sort((a, b) => b.date.compareTo(a.date));
-  return items.length > limit ? items.sublist(0, limit) : items;
+  return items;
 }
 
 String? _atomLink(xml.XmlElement entry) {
@@ -129,8 +124,8 @@ String _stripCdata(String s) {
   return s;
 }
 
-DateTime? _parseDate(String? raw) {
-  if (raw == null || raw.trim().isEmpty) return null;
+DateTime _parseDate(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return DateTime.now();
   final s = raw.trim();
   final iso = DateTime.tryParse(s);
   if (iso != null) return iso.toLocal();
@@ -149,8 +144,7 @@ DateTime? _parseDate(String? raw) {
     final hour = int.parse(rfc.group(4)!);
     final minute = int.parse(rfc.group(5)!);
     final second = int.parse(rfc.group(6)!);
-    // Strip RFC 822 comments like "+0800 (CST)" before matching the zone.
-    final zone = rfc.group(7)!.replaceAll(RegExp(r"\s*\([^)]*\)"), "").trim();
+    final zone = rfc.group(7)!.trim();
     // Build the wall-clock time as UTC, then apply the source timezone offset
     // and convert to the device's local zone. Using DateTime (local) here
     // would mislabel GMT feeds — e.g. 06:12 GMT shown as 06:12 local instead
@@ -182,5 +176,5 @@ DateTime? _parseDate(String? raw) {
     // than local, which is correct for the vast majority of RSS feeds.
     return DateTime.utc(year, month, day, hour, minute, second).toLocal();
   }
-  return null;
+  return DateTime.now();
 }

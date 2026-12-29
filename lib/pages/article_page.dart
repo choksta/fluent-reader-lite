@@ -187,21 +187,9 @@ class ArticlePageState extends State<ArticlePage> {
       _articleBarHide.value = (_articleBarHide.value + d).clamp(0, 120);
       return;
     }
-    if (message == 'read') {
-      // Template pages and raw webpages (scrolled to the end) both report
-      // this; drop reports from an outgoing document still finishing its load.
-      if (loaded != _ArticleLoadState.Success) return;
-      final item = Global.itemsModel!.getItem(iid);
-      if (item != null && !item.hasRead) {
-        Global.itemsModel!.updateItem(iid, read: true);
-      }
-      return;
-    }
     // Raw webpage position memory uses its own key ("raw:<iid>") so it never
-    // clobbers the reader-template fraction (the two layouts differ). Ignore
-    // reports from the outgoing document while the next article loads.
+    // clobbers the reader-template fraction (the two layouts differ).
     if (message.startsWith('posraw:')) {
-      if (!_rawWebPage || loaded != _ArticleLoadState.Success) return;
       final fraction = double.tryParse(message.substring('posraw:'.length));
       final currentIid = iid;
       if (fraction != null && currentIid != null) {
@@ -211,11 +199,16 @@ class ArticlePageState extends State<ArticlePage> {
     }
     if (_target != SourceOpenTarget.Local &&
         _target != SourceOpenTarget.FullContent) return;
-    // Drop position reports from the outgoing document while the next
+    // Drop position / read reports from the outgoing document while the next
     // article is still loading — otherwise a stale pos would land on the new
     // article's id.
     if (loaded != _ArticleLoadState.Success) return;
-    if (message.startsWith('pos:')) {
+    if (message == 'read') {
+      final item = Global.itemsModel!.getItem(iid);
+      if (item != null && !item.hasRead) {
+        Global.itemsModel!.updateItem(iid, read: true);
+      }
+    } else if (message.startsWith('pos:')) {
       final fraction = double.tryParse(message.substring(4));
       final currentIid = iid;
       if (fraction != null && currentIid != null) {
@@ -261,10 +254,6 @@ class ArticlePageState extends State<ArticlePage> {
             _onArticleMessage(message.message);
             return;
           }
-          if (message.message == 'read') {
-            _onArticleMessage(message.message);
-            return;
-          }
           if (_target != SourceOpenTarget.Local &&
               _target != SourceOpenTarget.FullContent)
             return;
@@ -281,6 +270,7 @@ class ArticlePageState extends State<ArticlePage> {
         NavigationDelegate(
           onPageStarted: (_) {
             _pagePaddingInjected = false;
+            if (mounted) _onPageReady();
             // Inject padding as soon as the document starts, before first
             // paint. Doing it in onPageFinished relaid out the page and showed
             // as a visible top jump when switching modes.
@@ -330,11 +320,9 @@ class ArticlePageState extends State<ArticlePage> {
     // iframe's scrollY as a fallback. Cross-origin frames throw on access and
     // are skipped — only frames we can read can drive the bar. The same timer
     // reports the reading position (throttled, as a 0..1 fraction).
-    final trackRead = Store.getScrollRead();
     _controller?.runJavaScript(
       '(function(){if(window.__barScrollHooked)return;'
       'window.__barScrollHooked=true;var lastY=null;var lastSave=0;var lastF=null;'
-      'var rawRead=false;var trackRead=${trackRead ? 'true' : 'false'};'
       'function pos(d){try{return Math.max('
       'd.documentElement&&d.documentElement.scrollTop||0,'
       'd.body&&d.body.scrollTop||0,'
@@ -351,9 +339,7 @@ class ArticlePageState extends State<ArticlePage> {
       'var now=Date.now();'
       'if(window.__frliteRawPos&&now-lastSave>400){lastSave=now;var f=frac();'
       'if(f>=0&&(lastF===null||Math.abs(f-lastF)>0.004)){lastF=f;'
-      'ArticleStatus.postMessage("posraw:"+f.toFixed(4));}}'
-      'if(trackRead&&!rawRead){var rf=frac();'
-      'if(rf>=0.97){rawRead=true;ArticleStatus.postMessage("read");}}}'
+      'ArticleStatus.postMessage("posraw:"+f.toFixed(4));}}}'
       'function hookFrames(){var fs=document.getElementsByTagName("iframe");'
       'for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
       'if(!d)continue;d.addEventListener("scroll",report,true);'
@@ -500,24 +486,6 @@ class ArticlePageState extends State<ArticlePage> {
     }
   }
 
-  /// Re-apply reading typography to the open template article in place
-  /// (tablet split view keeps the article mounted while settings change).
-  void applyTypographyFromStore() {
-    final target = _target;
-    if (target != SourceOpenTarget.Local &&
-        target != SourceOpenTarget.FullContent) return;
-    final data = jsonEncode({
-      'fontSize': Store.getArticleFontSize(),
-      'lineHeight': Store.getArticleLineHeight(),
-      'margin': Store.getArticleMargin(),
-      'justify': Store.getArticleJustify(),
-      'serif': Store.getArticleSerif(),
-    });
-    _controller?.runJavaScript(
-      'if (typeof applyTypography === "function") applyTypography($data);',
-    );
-  }
-
   void _setLoadState(int currId, _ArticleLoadState state) {
     if (!mounted || currId != requestId) return;
     setState(() {
@@ -633,21 +601,19 @@ class ArticlePageState extends State<ArticlePage> {
     }
   }
 
+  void _onPageReady() {
+    if (_target == SourceOpenTarget.Local ||
+        _target == SourceOpenTarget.FullContent)
+      return;
+    setState(() {
+      loaded = _ArticleLoadState.Success;
+      _everLoaded = true;
+    });
+  }
+
   void _onWebpageReady() {
     _updateArticleTheme();
-    if (!mounted) return;
-    if (_rawWebPage) {
-      // Raw pages have no success message of their own: onPageFinished is the
-      // first point the document is really loaded (not just started), so a
-      // failed first load can still reach the failure state.
-      setState(() {
-        loaded = _ArticleLoadState.Success;
-        _everLoaded = true;
-        navigated = true;
-      });
-    } else if (loaded == _ArticleLoadState.Success) {
-      setState(() => navigated = true);
-    }
+    if (loaded == _ArticleLoadState.Success) navigated = true;
   }
 
   void _setOpenTarget(RSSSource? source, {SourceOpenTarget? target}) {
@@ -740,11 +706,7 @@ class ArticlePageState extends State<ArticlePage> {
       builder: (context, tuple, child) {
         var item = tuple.item1;
         var source = tuple.item2;
-        if (item == null) {
-          return CupertinoPageScaffold(
-            child: Center(child: Text(S.of(context).wentWrong)),
-          );
-        }
+        if (item == null) return const SizedBox.shrink();
         if (_target == null) {
           _target = source?.openTarget ?? SourceOpenTarget.Local;
           _loadOpenTarget(item, source);
@@ -760,11 +722,7 @@ class ArticlePageState extends State<ArticlePage> {
               return IndexedStack(
                 // Keep the WebView mounted after the first render so switching
                 // articles does not flip to the spinner and back (the blink).
-                // A failure always wins: otherwise it would stay hidden behind
-                // the stale article from the previous load.
-                index: loaded == _ArticleLoadState.Failure
-                    ? 2
-                    : (_everLoaded ? 1 : loaded.index),
+                index: _everLoaded ? 1 : loaded.index,
                 children: [
                   ArticleSkeleton(
                     title: item.title,

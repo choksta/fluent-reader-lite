@@ -118,27 +118,17 @@ abstract class DatabaseHelper {
       await db.execute(
         "ALTER TABLE items ADD COLUMN contentText TEXT NOT NULL DEFAULT '';",
       );
-      // Backfill in rowid pages: loading every article body into memory at
-      // once could OOM on a large library during the upgrade.
-      var lastRowId = 0;
-      while (true) {
-        final rows = await db.rawQuery(
-          "SELECT rowid, iid, content FROM items WHERE rowid > ? ORDER BY rowid LIMIT 200",
-          [lastRowId],
+      final rows = await db.query("items", columns: ["iid", "content"]);
+      final batch = db.batch();
+      for (final row in rows) {
+        batch.update(
+          "items",
+          {"contentText": Utils.plainText(row["content"] as String? ?? '')},
+          where: "iid = ?",
+          whereArgs: [row["iid"]],
         );
-        if (rows.isEmpty) break;
-        final batch = db.batch();
-        for (final row in rows) {
-          lastRowId = row["rowid"] as int;
-          batch.update(
-            "items",
-            {"contentText": Utils.plainText(row["content"] as String? ?? '')},
-            where: "iid = ?",
-            whereArgs: [row["iid"]],
-          );
-        }
-        await batch.commit(noResult: true);
       }
+      await batch.commit(noResult: true);
     }
     if (oldVersion < 7) {
       // The default per-source fetch interval dropped from 15 to 10 minutes

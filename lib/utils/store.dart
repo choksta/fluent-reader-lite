@@ -240,15 +240,9 @@ class Store {
     // table and writing it to disk for a 0.2% change is pure jank, so ignore
     // sub-threshold nudges.
     final previous = positions[iid];
-    final atEdge = fraction <= 0.01 || fraction >= 0.995;
-    // Resolve the edge case before the jank threshold: a move from 0.99 to
-    // 1.0 is under 0.01 but must still clear the saved position.
-    if (!atEdge && previous != null && (previous - fraction).abs() < 0.01) {
-      return;
-    }
-    if (atEdge) {
+    if (previous != null && (previous - fraction).abs() < 0.01) return;
+    if (fraction <= 0.01 || fraction >= 0.995) {
       // At the very start or end there is nothing useful to resume.
-      if (previous == null) return;
       positions.remove(iid);
     } else {
       positions.remove(iid);

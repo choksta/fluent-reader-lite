@@ -35,16 +35,12 @@ class _GeneralPageState extends State<GeneralPage> {
     setState(() {
       _clearingCache = true;
     });
-    try {
-      await DefaultCacheManager().emptyCache();
-      await Utils.cleanupImageCache(stalePeriod: Duration());
-    } finally {
-      if (mounted) {
-        setState(() {
-          _clearingCache = false;
-        });
-      }
-    }
+    await DefaultCacheManager().emptyCache();
+    await Utils.cleanupImageCache(stalePeriod: Duration());
+    if (!mounted) return;
+    setState(() {
+      _clearingCache = false;
+    });
   }
 
   @override

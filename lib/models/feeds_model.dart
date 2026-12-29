@@ -70,12 +70,9 @@ class FeedsModel with ChangeNotifier {
       var lastDate = feed.iids.isNotEmpty
         ? Global.itemsModel!.getItem(feed.iids.last)?.date
         : null;
-      final existing = feed.iids.toSet();
       for (var item in items) {
         if (!feed.testItem(item)) continue;
-        if (existing.contains(item.id)) continue;
         if (lastDate != null && item.date.isBefore(lastDate)) continue;
-        existing.add(item.id);
         var idx = Utils.binarySearch(feed.iids, item.id, (dynamic a, dynamic b) {
           final da = Global.itemsModel!.getItem(a)?.date;
           final db = Global.itemsModel!.getItem(b)?.date;

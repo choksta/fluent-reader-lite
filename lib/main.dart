@@ -81,19 +81,7 @@ class _AppLifecycle with WidgetsBindingObserver {
           ArticlePage.state.currentState?.onSystemWghtChanged();
         }
       });
-      if (Global.server != null) {
-        () async {
-          try {
-            await Global.server!.restart();
-          } catch (exp) {
-            // A failed restart leaves the asset server dead; rebuild it so
-            // article pages do not stay broken until the next resume.
-            Store.setErrorLog("article server: $exp");
-            Global.server = null;
-            await Global.startServer();
-          }
-        }();
-      }
+      if (Global.server != null) Global.server!.restart();
       final syncModel = Global.syncModel!;
       if (Global.globalModel!.syncOnStart &&
           (DateTime.now().difference(syncModel.lastSynced).inMinutes >= 10 ||
