@@ -13,6 +13,37 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    // Native file picker for OPML: no file_picker plugin (its AGP/AAR conflicts
+    // broke this project before), just the platform document picker.
+    private var pendingOpmlResult: MethodChannel.Result? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 2002) return
+        val result = pendingOpmlResult ?: return
+        pendingOpmlResult = null
+        val uri = if (resultCode == RESULT_OK) data?.data else null
+        if (uri == null) {
+            result.success(null)
+            return
+        }
+        try {
+            val maxChars = 2 * 1024 * 1024
+            val text = StringBuilder()
+            contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                val buf = CharArray(16 * 1024)
+                while (text.length < maxChars) {
+                    val n = reader.read(buf, 0, minOf(buf.size, maxChars - text.length))
+                    if (n <= 0) break
+                    text.append(buf, 0, n)
+                }
+            }
+            result.success(text.toString())
+        } catch (e: Exception) {
+            result.error("opml_read_failed", e.message, null)
+        }
+    }
+
     // FlutterActivity extends FragmentActivity, not ComponentActivity, so the
     // androidx.activity enableEdgeToEdge() extension does not apply here. This
     // is the equivalent official edge-to-edge setup for a FragmentActivity.
@@ -62,6 +93,17 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                     result.success(null)
+                }
+                "pickOpmlText" -> {
+                    if (pendingOpmlResult != null) {
+                        result.error("already_pending", "OPML picker already open", null)
+                    } else {
+                        pendingOpmlResult = result
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("*/*")
+                        startActivityForResult(intent, 2002)
+                    }
                 }
                 else -> result.notImplemented()
             }

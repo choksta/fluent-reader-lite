@@ -127,10 +127,10 @@
   "exportOpml": "Export OPML",
   "opml": "OPML",
   "importing": "Importing...",
-  "importSuccess": "Imported $n sources",
+  "importSuccess": "Imported",
   "importFailure": "Cannot import OPML",
   "exportFailure": "Cannot export OPML",
-  "opmlHint": "Open the .opml file in a text editor, copy its XML and paste it to migrate your subscriptions.",
+  "opmlHint": "Choose an .opml file or paste copied XML text to import.",
   "blockKeywords": "Blocked keywords",
   "blockKeywordsHint": "New articles whose title or summary matches any keyword (regex supported) are marked read automatically. They stay searchable but leave the unread flow.",
   "addKeyword": "Add keyword",
@@ -173,5 +173,6 @@
   "keywordFilterApplyWarning": "This also marks already-loaded matching unread items as read. Continue?",
   "cacheCleared": "Image cache cleared; reading progress is kept",
   "noArticlesEmpty": "No items yet. Pull to refresh or add a feed.",
-  "checkedSources": "Checked {done}/{total} feeds"
+  "checkedSources": "Checked {done}/{total} feeds",
+  "importOpmlPaste": "Paste OPML text"
 }

@@ -127,10 +127,10 @@
   "exportOpml": "导出 OPML",
   "opml": "OPML",
   "importing": "正在导入...",
-  "importSuccess": "已导入 $n 个订阅源",
+  "importSuccess": "已导入",
   "importFailure": "无法导入 OPML",
   "exportFailure": "无法导出 OPML",
-  "opmlHint": "用文本编辑器打开 .opml 文件，复制其中的 XML 内容后粘贴导入即可迁移订阅源。",
+  "opmlHint": "选择 .opml 文件导入，或复制 XML 文本后粘贴导入。",
   "blockKeywords": "屏蔽关键词",
   "blockKeywordsHint": "标题或摘要命中任一关键词（支持正则）的新文章会自动标记为已读，仍可搜索，但不再出现在未读流中。",
   "addKeyword": "添加关键词",
@@ -173,5 +173,6 @@
   "keywordFilterApplyWarning": "添加后会立即把已加载的匹配未读文章标为已读，继续？",
   "cacheCleared": "已清理图片缓存，不影响阅读进度和已读状态",
   "noArticlesEmpty": "还没有文章，下拉刷新或添加订阅源试试",
-  "checkedSources": "已检查 {done}/{total} 个源"
+  "checkedSources": "已检查 {done}/{total} 个源",
+  "importOpmlPaste": "粘贴 OPML 文本"
 }

@@ -8,6 +8,7 @@ import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/opml.dart';
 import 'package:fluent_reader_lite/utils/design_tokens.dart';
+import 'package:fluent_reader_lite/utils/utils.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -37,11 +38,21 @@ class _OpmlPageState extends State<OpmlPage> {
     );
   }
 
-  void _import() async {
+  void _pickAndImport() async {
+    final content = await Utils.pickOpmlFile();
+    if (!mounted || content == null || content.trim().isEmpty) return;
+    _importContent(content);
+  }
+
+  void _importPaste() async {
     final content = await Navigator.of(context).push<String>(
       CupertinoPageRoute(builder: (context) => _OpmlPastePage()),
     );
     if (!mounted || content == null || content.trim().isEmpty) return;
+    _importContent(content);
+  }
+
+  void _importContent(String content) async {
     setState(() { _busy = true; });
     try {
       final sources = Opml.parse(content);
@@ -90,7 +101,12 @@ class _OpmlPageState extends State<OpmlPage> {
       MyListTile(
         title: Text(S.of(context).importOpml),
         trailing: _busy ? CupertinoActivityIndicator() : null,
-        onTap: _busy ? null : _import,
+        onTap: _busy ? null : _pickAndImport,
+      ),
+      MyListTile(
+        title: Text(S.of(context).importOpmlPaste),
+        trailing: _busy ? CupertinoActivityIndicator() : null,
+        onTap: _busy ? null : _importPaste,
       ),
       MyListTile(
         title: Text(S.of(context).exportOpml),

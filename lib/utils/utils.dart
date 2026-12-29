@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:fluent_reader_lite/generated/l10n.dart';
 import 'package:fluent_reader_lite/utils/image.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
 import 'package:lpinyin/lpinyin.dart';
@@ -93,6 +94,17 @@ abstract class Utils {
       }
     }
     return min;
+  }
+
+  /// Pick an .opml document through the native Android document picker.
+  /// Returns null when cancelled or on platforms without the channel.
+  static Future<String?> pickOpmlFile() async {
+    try {
+      return await const MethodChannel('frlite/bgcheck')
+          .invokeMethod<String>('pickOpmlText');
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<bool> validateFavicon(String url) async {
