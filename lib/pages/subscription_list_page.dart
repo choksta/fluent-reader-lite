@@ -296,19 +296,18 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (sharedStatusRow)
-              CupertinoButton(
-                padding: EdgeInsets.zero,
-                onPressed: _toggleUnreadOnly,
-                child: Icon(
-                  unreadOnly
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  semanticLabel: unreadOnly
-                      ? S.of(context).allSubscriptions
-                      : S.of(context).unreadOnly,
-                ),
+            CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: _toggleUnreadOnly,
+              child: Icon(
+                unreadOnly
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                semanticLabel: unreadOnly
+                    ? S.of(context).allSubscriptions
+                    : S.of(context).unreadOnly,
               ),
+            ),
             CupertinoButton(
               padding: EdgeInsets.zero,
               child: Icon(

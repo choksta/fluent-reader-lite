@@ -12,8 +12,28 @@ class MarkAllActionSheet extends StatelessWidget {
     return DateTime.now().subtract(Duration(days: days));
   }
 
-  void _markAll(BuildContext context, {DateTime? date}) {
+  Future<void> _markAll(BuildContext context, {DateTime? date}) async {
     Navigator.of(context, rootNavigator: true).pop();
+    if (date == null) {
+      final confirmed = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          content: Text(S.of(dialogContext).markAllConfirm),
+          actions: [
+            CupertinoDialogAction(
+              child: Text(S.of(dialogContext).cancel),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              child: Text(S.of(dialogContext).confirm),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
     Global.itemsModel!.markAllRead(sids!, date: date);
   }
 

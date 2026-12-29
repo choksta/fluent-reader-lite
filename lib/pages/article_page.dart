@@ -19,6 +19,7 @@ import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
 import 'package:fluent_reader_lite/utils/store.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
+import 'package:fluent_reader_lite/utils/utils.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -511,11 +512,15 @@ class ArticlePageState extends State<ArticlePage> {
   Future<NavigationDecision> _onNavigate(NavigationRequest request) async {
     if (navigated && request.isMainFrame) {
       final internal = Global.globalModel!.inAppBrowser;
-      await launch(
-        request.url,
-        forceSafariVC: internal,
-        forceWebView: internal,
-      );
+      if (internal) {
+        await launch(
+          request.url,
+          forceSafariVC: true,
+          forceWebView: true,
+        );
+      } else {
+        await Utils.launchSafe(request.url, context);
+      }
       return NavigationDecision.prevent;
     } else {
       return NavigationDecision.navigate;
@@ -524,9 +529,14 @@ class ArticlePageState extends State<ArticlePage> {
 
   void _loadHtml(RSSItem item, RSSSource? source, {loadFull = false}) async {
     final currId = requestId;
+    if (loadFull) setState(() {});
     try {
       var content = item.content;
       if (loadFull) {
+        // Show the skeleton while fetching full content (up to 30 s on a slow
+        // site); without this, switching modes looks like a frozen screen.
+        _everLoaded = false;
+        loaded = _ArticleLoadState.Loading;
         // Many sites reject non-browser UAs; use the same one as local feed
         // fetching so full-text mode works on the same hosts as RSS mode.
         final response = await http
@@ -740,7 +750,9 @@ class ArticlePageState extends State<ArticlePage> {
               return IndexedStack(
                 // Keep the WebView mounted after the first render so switching
                 // articles does not flip to the spinner and back (the blink).
-                index: _everLoaded ? 1 : loaded.index,
+                index: loaded == _ArticleLoadState.Failure
+                    ? 2
+                    : (_everLoaded ? 1 : loaded.index),
                 children: [
                   ArticleSkeleton(
                     title: item.title,
@@ -846,8 +858,8 @@ class ArticlePageState extends State<ArticlePage> {
                           ? CupertinoIcons.star_fill
                           : CupertinoIcons.star,
                       semanticLabel: item.starred
-                          ? S.of(context).star
-                          : S.of(context).unstar,
+                          ? S.of(context).unstar
+                          : S.of(context).star,
                       onPressed: () {
                         HapticFeedback.mediumImpact();
                         Global.itemsModel!.updateItem(

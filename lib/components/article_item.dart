@@ -9,6 +9,8 @@ import 'package:fluent_reader_lite/models/source.dart';
 import 'package:fluent_reader_lite/pages/article_page.dart';
 import 'package:fluent_reader_lite/utils/colors.dart';
 import 'package:fluent_reader_lite/utils/global.dart';
+import 'package:fluent_reader_lite/utils/store.dart';
+import 'package:fluent_reader_lite/utils/utils.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
 import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -16,7 +18,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:tuple/tuple.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class ArticleItem extends StatefulWidget {
   final RSSItem item;
@@ -92,14 +93,19 @@ class _ArticleItemState extends State<ArticleItem> {
   }
 
   void _openArticle() {
-    Navigator.of(context, rootNavigator: true).popUntil((route) {
-      return route.isFirst;
-    });
-    if (!widget.item.hasRead) {
+    final external = widget.source?.openTarget == SourceOpenTarget.External;
+    if (!external) {
+      Navigator.of(context, rootNavigator: true).popUntil((route) {
+        return route.isFirst;
+      });
+    }
+    // Scroll-to-read defers the mark to the reader; external links leave
+    // the app so there is nothing that can report reaching the end.
+    if (!widget.item.hasRead && (!Store.getScrollRead() || external)) {
       Global.itemsModel!.updateItem(widget.item.id, read: true);
     }
-    if (widget.source?.openTarget == SourceOpenTarget.External) {
-      launch(widget.item.link, forceSafariVC: false, forceWebView: false);
+    if (external) {
+      Utils.launchSafe(widget.item.link, context);
     } else {
       ArticleFocusScope.maybeOf(context)?.showArticle();
       var isSource = Navigator.of(context).canPop();
@@ -181,8 +187,13 @@ class _ArticleItemState extends State<ArticleItem> {
         );
         break;
       case ItemSwipeOption.Share:
+        final box = context.findRenderObject() as RenderBox?;
         SharePlus.instance.share(
-          ShareParams(text: "${widget.item.title}\n${widget.item.link}"),
+          ShareParams(
+            text: "${widget.item.title}\n${widget.item.link}",
+            sharePositionOrigin:
+                box != null ? box.localToGlobal(Offset.zero) & box.size : null,
+          ),
         );
         break;
       case ItemSwipeOption.OpenMenu:
@@ -192,7 +203,7 @@ class _ArticleItemState extends State<ArticleItem> {
         if (!widget.item.hasRead) {
           Global.itemsModel!.updateItem(widget.item.id, read: true);
         }
-        launch(widget.item.link, forceSafariVC: false, forceWebView: false);
+        Utils.launchSafe(widget.item.link, context);
         break;
     }
   }

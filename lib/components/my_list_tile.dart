@@ -48,9 +48,11 @@ class _MyListTileState extends State<MyListTile> {
           height: 24,
           child: widget.leading,
         ),
-        DefaultTextStyle(
-          child: widget.title,
-          style: _titleStyle,
+        Expanded(
+          child: DefaultTextStyle(
+            child: widget.title,
+            style: _titleStyle,
+          ),
         ),
       ],
     ));

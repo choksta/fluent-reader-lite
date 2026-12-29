@@ -20,12 +20,32 @@ class GeneralPage extends StatefulWidget {
 class _GeneralPageState extends State<GeneralPage> {
   bool _clearingCache = false;
   bool _bgCheck = Store.getBgCheck();
+  bool _notificationGranted = true;
   double? textScale;
+
+  @override
+  void initState() {
+    super.initState();
+    _queryNotificationPermission();
+  }
+
+  static const _channel = MethodChannel('frlite/bgcheck');
+
+  Future<void> _queryNotificationPermission() async {
+    try {
+      final granted = await _channel.invokeMethod<bool>('permissionGranted');
+      if (mounted && granted != null) {
+        setState(() => _notificationGranted = granted);
+      }
+    } catch (_) {
+      // iOS or an engine without the channel: assume granted.
+    }
+  }
 
   Future<void> _setNativeBgCheck(bool enabled) async {
     try {
-      await const MethodChannel('frlite/bgcheck')
-          .invokeMethod('setEnabled', enabled);
+      await _channel.invokeMethod('setEnabled', enabled);
+      await _queryNotificationPermission();
     } catch (_) {
       // e.g. iOS or an engine without the channel: keep the preference only.
     }
@@ -35,12 +55,26 @@ class _GeneralPageState extends State<GeneralPage> {
     setState(() {
       _clearingCache = true;
     });
-    await DefaultCacheManager().emptyCache();
-    await Utils.cleanupImageCache(stalePeriod: Duration());
-    if (!mounted) return;
-    setState(() {
-      _clearingCache = false;
-    });
+    try {
+      await DefaultCacheManager().emptyCache();
+      await Utils.cleanupImageCache(stalePeriod: Duration());
+      if (!mounted) return;
+      showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          content: Text(S.of(dialogContext).cacheCleared),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              child: Text(S.of(dialogContext).confirm),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _clearingCache = false);
+    }
   }
 
   @override
@@ -137,8 +171,23 @@ class _GeneralPageState extends State<GeneralPage> {
                   },
                 ),
                 trailingChevron: false,
-                withDivider: false,
+                withDivider: _bgCheck && !_notificationGranted,
               ),
+              if (_bgCheck && !_notificationGranted)
+                MyListTile(
+                  title: Text(S.of(context).notificationPermissionOff),
+                  trailing: CupertinoButton(
+                    padding: EdgeInsets.zero,
+                    child: Text(S.of(context).goToSettings),
+                    onPressed: () async {
+                      try {
+                        await _channel.invokeMethod('openNotificationSettings');
+                      } catch (_) {}
+                    },
+                  ),
+                  trailingChevron: false,
+                  withDivider: false,
+                ),
             ], title: S.of(context).preferences);
             final storageItems = ListTileGroup([
               MyListTile(
@@ -149,23 +198,37 @@ class _GeneralPageState extends State<GeneralPage> {
               ),
               MyListTile(
                 title: Text(S.of(context).autoDelete),
-                trailing:
-                    Text(S.of(context).daysAgo(globalModel.keepItemsDays)),
+                trailing: Text(globalModel.keepItemsDays == 0
+                    ? S.of(context).neverDelete
+                    : S.of(context).daysAgo(globalModel.keepItemsDays)),
                 trailingChevron: false,
                 withDivider: false,
               ),
               MyListTile(
-                title: Expanded(
-                    child: CupertinoSlider(
-                  min: 1,
-                  max: 4,
-                  divisions: 3,
-                  value: (globalModel.keepItemsDays ~/ 7).toDouble(),
-                  onChanged: (v) {
-                    globalModel.keepItemsDays = (v * 7).toInt();
-                    setState(() {});
-                  },
-                )),
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CupertinoSlider(
+                      min: 0,
+                      max: 4,
+                      divisions: 4,
+                      value: (globalModel.keepItemsDays ~/ 7).toDouble(),
+                      onChanged: (v) {
+                        globalModel.keepItemsDays = (v * 7).toInt();
+                        setState(() {});
+                      },
+                    ),
+                    Text(
+                      S.of(context).autoDeleteDesc,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: CupertinoColors.secondaryLabel.resolveFrom(
+                          context,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 trailingChevron: false,
                 withDivider: false,
               ),

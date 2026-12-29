@@ -37,8 +37,44 @@ abstract class Utils {
         .trim();
   }
 
-  static void openExternal(String url) {
+  static void openExternal(String url, {BuildContext? context}) {
+    if (context != null) {
+      launchSafe(url, context);
+      return;
+    }
     launch(url, forceSafariVC: false, forceWebView: false);
+  }
+
+  /// Launch an external URL with feedback when no handler is available;
+  /// fire-and-forget `launch` silently did nothing in that case.
+  static Future<bool> launchSafe(String url, BuildContext context) async {
+    final uri = Uri.tryParse(url);
+    var ok = false;
+    if (uri != null) {
+      try {
+        ok = await canLaunchUrl(uri) &&
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        ok = false;
+      }
+    }
+    if (!ok && context.mounted) {
+      showCupertinoDialog<void>(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          title: Text(S.of(dialogContext).openLinkFailed),
+          content: Text(url, maxLines: 3, overflow: TextOverflow.ellipsis),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              child: Text(S.of(dialogContext).confirm),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+            ),
+          ],
+        ),
+      );
+    }
+    return ok;
   }
 
   static int binarySearch<T>(
@@ -63,15 +99,18 @@ abstract class Utils {
     var flag = false;
     try {
       var uri = Uri.parse(url);
-      var result = await http.get(uri, headers: imageRequestHeaders);
+      var result = await http
+          .get(uri, headers: imageRequestHeaders)
+          .timeout(const Duration(seconds: 8));
       if (result.statusCode == 200) {
         var contentType =
             result.headers["Content-Type"] ?? result.headers["content-type"];
         if (contentType != null && contentType.startsWith("image")) flag = true;
       }
-    } finally {
-      return flag;
+    } catch (_) {
+      return false;
     }
+    return flag;
   }
 
   static final _urlRegex = RegExp(

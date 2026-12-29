@@ -52,14 +52,18 @@ class _ItemListPageState extends State<ItemListPage> {
 
   void _onScrollTop() {
     var expectedCanPop = widget.scrollTopNotifier.index == 1;
-    if (expectedCanPop == Navigator.of(context).canPop()) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          0,
-          curve: Curves.easeOut,
-          duration: AppMotion.slide,
-        );
-      }
+    if (expectedCanPop != Navigator.of(context).canPop()) {
+      // Tapping the already-selected Home capsule from a source route used to
+      // do nothing; go back to the tab root instead.
+      Navigator.of(context).maybePop();
+      return;
+    }
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        curve: Curves.easeOut,
+        duration: AppMotion.slide,
+      );
     }
   }
 
@@ -331,7 +335,10 @@ class _ItemListPageState extends State<ItemListPage> {
                 children: [
                   Icon(CupertinoIcons.today),
                   _actionLabel(S.of(context).allArticles),
-                  _iconPadding,
+                  if (feed.filterType == FilterType.All)
+                    const Icon(CupertinoIcons.check_mark, size: 16)
+                  else
+                    _iconPadding,
                 ],
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
               ),
@@ -346,7 +353,10 @@ class _ItemListPageState extends State<ItemListPage> {
                 children: [
                   Icon(Icons.radio_button_checked),
                   _actionLabel(S.of(context).unreadOnly),
-                  _iconPadding,
+                  if (feed.filterType == FilterType.Unread)
+                    const Icon(CupertinoIcons.check_mark, size: 16)
+                  else
+                    _iconPadding,
                 ],
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
               ),
@@ -361,7 +371,10 @@ class _ItemListPageState extends State<ItemListPage> {
                 children: [
                   Icon(CupertinoIcons.star_fill),
                   _actionLabel(S.of(context).starredOnly),
-                  _iconPadding,
+                  if (feed.filterType == FilterType.Starred)
+                    const Icon(CupertinoIcons.check_mark, size: 16)
+                  else
+                    _iconPadding,
                 ],
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
               ),
@@ -372,12 +385,11 @@ class _ItemListPageState extends State<ItemListPage> {
               },
             ),
             MyActionSheetAction(
-              isDestructiveAction: true,
               child: Row(
                 children: [
                   Icon(
                     CupertinoIcons.search,
-                    color: CupertinoColors.destructiveRed,
+                    color: CupertinoColors.activeBlue,
                   ),
                   _actionLabel(
                     feed.search.length > 0
@@ -650,7 +662,18 @@ class _ItemListPageState extends State<ItemListPage> {
                       ? _searchTitle()
                       : (title == null
                           ? _titleFromFilter()
-                          : Text(title, overflow: TextOverflow.ellipsis)),
+                          : Consumer<FeedsModel>(
+                              builder: (context, feedsModel, child) {
+                                final filter = getFeed().filterType;
+                                final suffix = filter == FilterType.Unread
+                                    ? ' · ${S.of(context).unread}'
+                                    : filter == FilterType.Starred
+                                        ? ' · ${S.of(context).starred}'
+                                        : '';
+                                return Text('$title$suffix',
+                                    overflow: TextOverflow.ellipsis);
+                              },
+                            )),
             ),
           ),
         ),
@@ -826,15 +849,41 @@ class _ItemListPageState extends State<ItemListPage> {
                             ),
                           ],
                         )
-                      : Text(
-                          S.of(context).allLoaded,
-                          style: TextStyle(
-                            color: CupertinoColors.tertiaryLabel.resolveFrom(
-                              context,
-                            ),
-                          ),
-                        )
-                  : CupertinoActivityIndicator(),
+                      : feed.iids.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 24, vertical: 16),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    S.of(context).noArticlesEmpty,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: CupertinoColors.tertiaryLabel
+                                          .resolveFrom(context),
+                                    ),
+                                  ),
+                                  CupertinoButton(
+                                    child: Text(S.of(context).addSource),
+                                    onPressed: () =>
+                                        Navigator.of(context).pushNamed(
+                                            '/settings/sources'),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Text(
+                              S.of(context).allLoaded,
+                              style: TextStyle(
+                                color: CupertinoColors.tertiaryLabel.resolveFrom(
+                                  context,
+                                ),
+                              ),
+                            )
+                  : feed.loading
+                      ? CupertinoActivityIndicator()
+                      : const SizedBox(height: 24),
             ),
           ),
         );

@@ -63,9 +63,11 @@ abstract class Global {
 
   static void _initContents() async {
     db = await DatabaseHelper.getDatabase();
-    final cutoff = DateTime.now()
-        .subtract(Duration(days: globalModel!.keepItemsDays))
-        .millisecondsSinceEpoch;
+    // 0 means "never delete", so skip the entire cleanup pass.
+    if (globalModel!.keepItemsDays > 0) {
+      final cutoff = DateTime.now()
+          .subtract(Duration(days: globalModel!.keepItemsDays))
+          .millisecondsSinceEpoch;
     // Collect the ids first so saved reading positions for expired articles
     // can be dropped together with the rows.
     final expired = await db!.query(
@@ -79,8 +81,9 @@ abstract class Global {
       where: "date < ? AND starred = 0",
       whereArgs: [cutoff],
     );
-    if (expired.isNotEmpty) {
-      Store.removeReadPositions(expired.map((r) => r["iid"] as String));
+      if (expired.isNotEmpty) {
+        Store.removeReadPositions(expired.map((r) => r["iid"] as String));
+      }
     }
     // The local asset server only backs article rendering. If its port is still
     // held by a previous instance, serve() throws — and letting that propagate

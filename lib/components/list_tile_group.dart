@@ -32,13 +32,15 @@ class ListTileGroup extends StatelessWidget {
     color: CupertinoColors.systemGrey,
   );
 
+
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       if (title != null) Padding(
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Text(title!, style: _titleStyle),
+        child: Text(title!, style: _titleStyle.copyWith(color: CupertinoColors.secondaryLabel.resolveFrom(context))),
       ),
       Container(
         color: MyColors.tileBackground.resolveFrom(context),

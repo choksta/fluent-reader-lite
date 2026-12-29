@@ -42,12 +42,41 @@ class SyncControl extends StatelessWidget {
           ),
         );
       }
-      return CupertinoSliverRefreshControl.buildRefreshIndicator(
-        context,
-        state,
-        pulledExtent,
-        refreshTrigger,
-        extent,
+      return ListenableBuilder(
+        listenable: Global.syncModel!,
+        builder: (context, _) {
+          final m = Global.syncModel!;
+          if (!m.syncing && !m.lastSyncSuccess) {
+            return Center(
+              child: CupertinoButton(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                onPressed: () => Navigator.of(context).pushNamed('/error-log'),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      CupertinoIcons.exclamationmark_circle,
+                      size: 15,
+                      color: CupertinoColors.destructiveRed,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${S.of(context).syncFailed} · ${S.of(context).viewErrorLog}',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return CupertinoSliverRefreshControl.buildRefreshIndicator(
+            context,
+            state,
+            pulledExtent,
+            refreshTrigger,
+            extent,
+          );
+        },
       );
     },
   );

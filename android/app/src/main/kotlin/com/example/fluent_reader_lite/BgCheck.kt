@@ -263,6 +263,7 @@ object BgCheck {
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pi)
         try {
             nm.notify(NOTIFY_ID, builder.build())

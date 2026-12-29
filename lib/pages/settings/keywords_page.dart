@@ -56,6 +56,25 @@ class _KeywordsPageState extends State<KeywordsPage> {
       );
       return;
     }
+    final confirmed = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: Text(S.of(dialogContext).addKeyword),
+        content: Text(S.of(dialogContext).keywordFilterApplyWarning),
+        actions: [
+          CupertinoDialogAction(
+            child: Text(S.of(dialogContext).cancel),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            child: Text(S.of(dialogContext).confirm),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() { _keywords.add(trimmed); });
     _save();
     // Apply immediately to already-loaded unread items, not just new fetches.

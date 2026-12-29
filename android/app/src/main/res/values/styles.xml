@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Theme applied to the Android Window while the process is starting -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <!-- Show a splash screen on the activity. Automatically removed when
              Flutter draws its first frame -->
         <item name="android:windowBackground">@drawable/launch_background</item>
+        <!-- Dark status-bar icons on the white launch background. -->
+        <item name="android:windowLightStatusBar">true</item>
         <!-- Keep the splash's system bars transparent so no opaque bars flash
              before Flutter takes over. -->
         <item name="android:statusBarColor">@android:color/transparent</item>

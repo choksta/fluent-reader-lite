@@ -66,7 +66,7 @@ class _AboutPageState extends State<AboutPage> {
               isDefaultAction: true,
               onPressed: () {
                 Navigator.of(dialogContext).pop();
-                Utils.openExternal(info.htmlUrl);
+                Utils.openExternal(info.htmlUrl, context: context);
               },
               child: Text(s.viewRelease),
             ),
