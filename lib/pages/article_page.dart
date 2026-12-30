@@ -301,10 +301,13 @@ class ArticlePageState extends State<ArticlePage> {
           },
           onPageFinished: (_) {
             if (mounted) _onWebpageReady();
-            // onPageStarted already ran for this document (and again on any
-            // redirect). Re-injecting padding on finish duplicated the full-DOM
-            // fixed-bar scan during first paint.
-            if (mounted && _rawWebPage) _injectRawScrollHook();
+            // Defer the full-DOM fixed-bar scan until the document is ready:
+            // running it during first paint competed with publisher lazy-load
+            // and caused visible frame drops right after opening an article.
+            if (mounted && _rawWebPage) {
+              _injectRawBarShift();
+              _injectRawScrollHook();
+            }
             // Re-inject on every finish: publisher pages often redirect or
             // reload once (www -> m, consent bounce). The JS guard skips the
             // same document; a fresh document gets the restore again.
@@ -346,8 +349,8 @@ class ArticlePageState extends State<ArticlePage> {
       'if(max<=0)return -1;return Math.min(1,Math.max(0,pos(document)/max));}'
       'function report(){var y=pos(document);'
       'var fs=document.getElementsByTagName("iframe");'
-      'for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
-      'if(d)y=Math.max(y,pos(d))}catch(e){}}'
+      'if(fs.length){for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
+      'if(d)y=Math.max(y,pos(d))}catch(e){}}}'
       'if(lastY!==null&&y!==lastY&&!window.__frliteRawRestoring)'
       'ArticleStatus.postMessage("scrollDelta:"+(y-lastY).toFixed(1));lastY=y;'
       'var now=Date.now();'
@@ -362,7 +365,7 @@ class ArticlePageState extends State<ArticlePage> {
       'document.addEventListener("scroll",report,true);'
       'window.addEventListener("scroll",report,{passive:true,capture:true});'
       'window.addEventListener("load",hookFrames,{passive:true});'
-      'setInterval(report,100);})();',
+      'setInterval(report,300);})();',
     );
   }
 
@@ -407,10 +410,14 @@ class ArticlePageState extends State<ArticlePage> {
       'requestAnimationFrame(apply);'
       'window.addEventListener("load",function(){setTimeout(apply,200);},{once:true});'
       'if(typeof ResizeObserver!=="undefined"){'
-      'observer=new ResizeObserver(function(){apply();});'
+      'var lastMax=-1;'
+      'observer=new ResizeObserver(function(){'
+      'var el=se();var max=(el.scrollHeight||0)-(el.clientHeight||0);'
+      'if(lastMax>=0&&Math.abs(max-lastMax)<Math.max(40,lastMax*0.05))return;'
+      'lastMax=max;apply();});'
       'observer.observe(document.documentElement);'
       'if(document.body)observer.observe(document.body);}'
-      'timer=setTimeout(cleanup,10000);})();',
+      'timer=setTimeout(cleanup,4000);})();',
     );
   }
 
@@ -434,12 +441,19 @@ class ArticlePageState extends State<ArticlePage> {
       'b.style.setProperty("padding-top","${top}px","important");'
       'b.style.setProperty("padding-bottom","${bottom}px","important");'
       'return true;}'
-      'pad();'
-      // Publisher pages pin their own bars (comment/compose/back-to-top) with
-      // position:fixed at the bottom. Body padding cannot move those — shift
-      // them up by the toolbar height so they clear our bar without shrinking
-      // the WebView viewport (which produced a large empty gap). Repeat a few
-      // times because those bars mount asynchronously after page load.
+      'pad();})();',
+    );
+  }
+
+  /// Shift publisher pinned bottom bars (comment/compose/back-to-top) above
+  /// our floating toolbar. Runs after onPageFinished so the full-DOM
+  /// getComputedStyle scan never competes with first-paint lazy loading.
+  void _injectRawBarShift() {
+    if (!mounted) return;
+    final toolbarHeight = (Global.isTablet(context) ? 50.0 : 44.0).toInt();
+    _controller?.runJavaScript(
+      '(function(){if(window.__frliteBarShifted)return;'
+      'window.__frliteBarShifted=true;'
       'function shift(){var all=document.querySelectorAll("body *");'
       'var found=0;'
       'for(var i=0;i<all.length;i++){var e=all[i];'
@@ -449,11 +463,9 @@ class ArticlePageState extends State<ArticlePage> {
       'e.style.setProperty("transform","translateY(-${toolbarHeight}px)","important");'
       'e.setAttribute("data-bar-shifted","1");found++;}}'
       'return found;}'
-      // Stop early once no new pinned bars appear: scanning every element of
-      // a long article 20 times competed with image lazy-loading on first paint.
       'var m=0,miss=0,u=setInterval(function(){'
       'var n=shift();miss=n>0?0:miss+1;'
-      'if(++m>8||miss>=3)clearInterval(u)},100);})();',
+      'if(++m>3||miss>=2)clearInterval(u)},200);})();',
     );
   }
 

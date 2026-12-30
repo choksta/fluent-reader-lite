@@ -117,9 +117,14 @@ class _ArticleItemState extends State<ArticleItem> {
       } else {
         var navigator = Global.responsiveNavigator(context)!;
         while (navigator.canPop()) navigator.pop();
-        navigator.pushNamed(
-          "/article",
-          arguments: Tuple2(widget.item.id, isSource),
+        navigator.push(
+          _FastArticleRoute<void>(
+            builder: (_) => ArticlePage(),
+            settings: RouteSettings(
+              name: "/article",
+              arguments: Tuple2(widget.item.id, isSource),
+            ),
+          ),
         );
       }
     }
@@ -377,4 +382,14 @@ class _ArticleItemState extends State<ArticleItem> {
       child: body,
     );
   }
+}
+
+/// cupertino_ui pins CupertinoPageRoute's transition at 500ms; override the
+/// getter so opening an article does not hold two full-screen layers (and the
+/// newly attached WebView platform view) in the compositor for half a second.
+class _FastArticleRoute<T> extends CupertinoPageRoute<T> {
+  _FastArticleRoute({required super.builder, required super.settings});
+
+  @override
+  Duration get transitionDuration => AppMotion.quick;
 }
