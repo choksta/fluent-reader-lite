@@ -11,9 +11,12 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -83,6 +86,7 @@ import androidx.compose.foundation.text.BasicText
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.abs
 
 /** Passes the session arguments from Flutter's MainActivity to the native reader. */
 object NativeArticleBridge {
@@ -139,6 +143,7 @@ class NativeArticleActivity : ComponentActivity() {
     private var rawHtmlCache: String? = null
     private var initialLoadStarted = false
     private var commentVisible by mutableStateOf(false)
+    private var lightboxOpen = false
     private var commentText by mutableStateOf("0")
 
     private val density get() = resources.displayMetrics.density
@@ -291,7 +296,7 @@ class NativeArticleActivity : ComponentActivity() {
         root = FrameLayout(this).apply {
             setBackgroundColor(pageBg)
         }
-        webView = WebView(this).apply {
+        webView = SwipeWebView(this).apply {
             setBackgroundColor(pageBg)
             // Backdrop samples the page behind the glass by drawing the
             // WebView into its own layer again; without a stable hardware
@@ -421,6 +426,7 @@ class NativeArticleActivity : ComponentActivity() {
         commentVisible = false
         commentText = "0"
         pageBarHeightDp.floatValue = 0f
+        lightboxOpen = false
         when (t) {
             0 -> loadTemplate(args.optString("content"), false)
             1 -> loadFull(previous)
@@ -509,7 +515,9 @@ class NativeArticleActivity : ComponentActivity() {
         d.put("margin", args.optDouble("margin", 16.0))
         d.put("justify", args.optBoolean("justify", false))
         d.put("serif", args.optBoolean("serif", false))
-        d.put("swipeNavigation", args.optBoolean("swipeNav", true))
+        // Phone native reader: horizontal swipe switches reading modes
+        // (handled by SwipeWebView), so disable the template's article swipe.
+        d.put("swipeNavigation", false)
         d.put("contentTopInset", (statusInset / density + 48).toDouble())
         d.put("contentBottomInset", (CONTENT_BOTTOM_PAD_DP + navInset / density).toDouble())
         d.put("wghtBody", if (args.isNull("wghtBody")) JSONObject.NULL else args.optDouble("wghtBody"))
@@ -560,6 +568,125 @@ class NativeArticleActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * WebView with a conservative horizontal-swipe detector for switching
+     * reading modes (原文 / 全文 / 网页). Vertical scrolling, pinch zoom,
+     * horizontally scrollable pages, text selection and the image lightbox
+     * keep the gesture for themselves.
+     */
+    private inner class SwipeWebView(context: android.content.Context) : WebView(context) {
+        private val claimSlop = dp(24).toFloat()
+        private val swipeTrigger = dp(64).toFloat()
+        private var downX = 0f
+        private var downY = 0f
+        private var downAt = 0L
+        private var tracking = false
+        private var claimed = false
+        private var invalid = false
+        private var aborted = false
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val action = event.actionMasked
+            if (claimed) {
+                return when (action) {
+                    MotionEvent.ACTION_MOVE -> true
+                    MotionEvent.ACTION_UP -> {
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        resetGesture()
+                        if (!invalid && abs(dx) >= swipeTrigger && abs(dx) > abs(dy) * 1.8f) {
+                            val next = if (dx < 0) target + 1 else target - 1
+                            if (next in 0..2 && next != target) switchBySwipe(next)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        resetGesture()
+                        true
+                    }
+                    MotionEvent.ACTION_POINTER_DOWN -> {
+                        invalid = true
+                        true
+                    }
+                    else -> true
+                }
+            }
+            when (action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    downAt = SystemClock.uptimeMillis()
+                    tracking = event.pointerCount == 1
+                    invalid = !tracking
+                    aborted = false
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    aborted = true
+                    tracking = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (tracking && !aborted) {
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        val adx = abs(dx)
+                        val ady = abs(dy)
+                        if (ady > claimSlop && ady >= adx) {
+                            // Vertical scroll/pull: leave it to the WebView.
+                            aborted = true
+                        } else if (adx > claimSlop && adx > ady * 1.8f) {
+                            // A long hold is text selection / long-press, not
+                            // a swipe; a horizontally scrollable page or the
+                            // image lightbox owns horizontal drags too.
+                            val heldLong = SystemClock.uptimeMillis() - downAt > 350L
+                            val horizontalPage = lightboxOpen ||
+                                canScrollHorizontally(if (dx < 0) 1 else -1)
+                            if (heldLong || horizontalPage || event.pointerCount > 1) {
+                                aborted = true
+                            } else {
+                                claimed = true
+                                invalid = false
+                                cancelWebViewGesture(event)
+                                return true
+                            }
+                        }
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> resetGesture()
+            }
+            return super.onTouchEvent(event)
+        }
+
+        private fun resetGesture() {
+            tracking = false
+            claimed = false
+            invalid = false
+            aborted = false
+        }
+
+        private fun cancelWebViewGesture(event: MotionEvent) {
+            val cancel = MotionEvent.obtain(event)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            super.onTouchEvent(cancel)
+            cancel.recycle()
+        }
+
+        private fun switchBySwipe(next: Int) {
+            val from = target
+            // An active text selection (e.g. dragging its handle) owns the gesture.
+            evaluateJavascript(
+                "(function(){try{var s=window.getSelection();" +
+                    "return !(s&&String(s).length>0);}catch(e){return true;}})()"
+            ) { result ->
+                if (result != null && result.trim() == "true" &&
+                    target == from && next in 0..2 && next != target && !lightboxOpen
+                ) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    switchTo(next)
+                }
+            }
+        }
+    }
+
     private inner class JsBridge {
         @JavascriptInterface
         fun post(message: String) {
@@ -601,8 +728,8 @@ class NativeArticleActivity : ComponentActivity() {
             message == "read" -> {
                 if (!hasRead) hasRead = true
             }
-            message == "swipe:next" -> if (!args.isNull("nextId")) finishWithAction("next")
-            message == "swipe:prev" -> if (!args.isNull("prevId")) finishWithAction("prev")
+            message == "lightbox:1" -> lightboxOpen = true
+            message == "lightbox:0" -> lightboxOpen = false
             // "success" / "failure" need no native handling beyond logging.
         }
     }

@@ -246,6 +246,7 @@ function setupImageViewer(topInset, bottomInset) {
         img.src = src
         reset()
         window.__frliteLightboxOpen = true
+        postStatus("lightbox:1")
         box.classList.add("show")
     }
     function close() {
@@ -253,6 +254,7 @@ function setupImageViewer(topInset, bottomInset) {
         img.removeAttribute("src")
         reset()
         window.__frliteLightboxOpen = false
+        postStatus("lightbox:0")
     }
     main.addEventListener("click", function (e) {
         var t = e.target
