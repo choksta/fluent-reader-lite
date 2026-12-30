@@ -86,8 +86,8 @@
 - 调整：阅读模板正文改用系统通用 sans-serif 字体（跟随 OEM 系统字体与字重轴）；网页模式打开 IT之家资讯直连移动版地址，省掉一次桌面页跳转，页面留白与字重在文档起始时即刻注入，避免首屏下跳。
 - 修复：应用内浏览器打开网页（如 IT之家评论展开页）在浅色系统下显示为深色——应用内浏览器 Activity 改用跟随日夜的主题。
 - 修复：App 长时间放后台回前台后玻璃底栏消失或显示/隐藏动效失效——改用 `WidgetsBindingObserver` 接收生命周期（不再顶掉框架的 lifecycle 消息处理），并去掉同步期间丢弃底栏滚动跟踪/强制弹回的逻辑。
-- 修复：网页模式下站点自带的固定底栏（如 IT之家底部工具栏）在 App 底栏随滚动隐藏后悬空残留——现在它会与 App 底栏同步滑动，下滚时一起滑出屏幕，上滚时一起恢复并停在 App 底栏上方。
-- 调整：手机端原生阅读页的底栏改为居中的液态玻璃胶囊（Backdrop 库，实时模糊/折射胶囊背后的正文，浅色深色自动适配），按钮改为统一的矢量线条图标并带按压缩放反馈；胶囊悬浮在网页自带底栏上方并保留间距，不遮挡网页底栏，两者继续随滚动一起隐藏/恢复；原文/全文模式底部正文留白同步加大。
+- 修复：网页模式下其他站点自带的固定底栏在 App 底栏随滚动隐藏后悬空残留——现在会与 App 底栏同步滑动，下滚时一起滑出屏幕，上滚时一起恢复（IT之家则直接隐藏其底栏，见下条）。
+- 调整：手机端原生阅读页的底栏改为居中的液态玻璃胶囊（Backdrop 库，实时模糊/折射胶囊背后的正文，浅色深色自动适配），按钮改为统一的矢量线条图标并带按压缩放反馈；其他网站的固定底栏会避让在胶囊上方，两者随滚动一起隐藏/恢复；原文/全文模式底部正文留白同步加大。
 - 调整：网页模式阅读 IT之家时隐藏站点自带的固定底栏与回到顶部按钮，只保留右侧靠下的悬浮液态玻璃评论按钮（位于玻璃底栏上方、不遮挡），实时显示评论数，点击平滑跳到评论区；其他网站的固定底栏仍按原逻辑避让。
 
 原版的 Fever、Google Reader、Inoreader、Feedbin 等第三方服务同步功能仍然保留。
@@ -99,7 +99,7 @@
 ```sh
 flutter pub get
 dart run intl_utils:generate
-flutter analyze --no-fatal-infos   # 现况：0 error / 0 warning / 24 info（material.dart 弃用，无害）
+flutter analyze --no-fatal-infos   # 现况：0 error / 0 warning / 22 info（material.dart 弃用，无害）
 
 # 本地调试
 flutter build apk --android-skip-build-dependency-validation
@@ -112,7 +112,7 @@ flutter build apk --release \
   --android-skip-build-dependency-validation
 ```
 
-`--android-skip-build-dependency-validation` 必需：本机 AGP 版本低于 Flutter 3.50.2 期望值，不加会构建失败。`kyant_glass` 依赖以 `vendor/kyant_glass` 本地路径引入（已从 GitHub 移植内联，不走 git clone）。
+`--android-skip-build-dependency-validation` 必需：本机 AGP 版本低于 Flutter 3.50.2 期望值，不加会构建失败。`kyant_glass` 依赖以 `vendor/kyant_glass` 本地路径引入（已从 GitHub 移植内联，不走 git clone）。手机原生阅读页的液态玻璃胶囊由 `android/app/build.gradle` 中的 androidx Compose 1.10.3 与 `io.github.kyant0:backdrop:1.0.6` 实现（需保持 compileSdk 36，避免引入要求 SDK 37 的版本）。
 
 本地化文件由 `lib/l10n/` 生成到 `lib/generated/`，后者不纳入版本控制，构建前需先执行 `intl_utils:generate`。
 
