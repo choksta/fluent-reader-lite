@@ -1,7 +1,9 @@
 package me.hyliu.fluent_reader_lite
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -13,7 +15,9 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -22,7 +26,49 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import androidx.compose.foundation.shape.RoundedCornerShape
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,37 +80,52 @@ object NativeArticleBridge {
 
 /**
  * Native (non-Flutter) article reader: the WebView draws directly to the screen
- * through the system compositor, like a regular Android browser, instead of being
- * wrapped as a Flutter platform-view texture. Top and bottom bars are native
- * views translated on the render thread while scrolling.
+ * through the system compositor, like a regular Android browser. The bottom
+ * controls are a floating liquid-glass capsule rendered with Kyant's Backdrop
+ * library (the same effect family as the home tab bar); the top bar stays a
+ * plain native rectangle. Both bars translate away on scroll.
  */
-class NativeArticleActivity : Activity() {
+class NativeArticleActivity : ComponentActivity() {
+    companion object {
+        private const val CAPSULE_HEIGHT_DP = 50f
+        private const val CAPSULE_BOTTOM_DP = 8f
+        private const val CAPSULE_GAP_DP = 8f
+
+        // Distance from the bottom edge to the top of the floating capsule,
+        // plus the gap we keep between the publisher's pinned bottom bar and
+        // the capsule. Also used as the publisher bar's upward shift.
+        private const val CAPSULE_CLEARANCE_DP =
+            CAPSULE_BOTTOM_DP + CAPSULE_HEIGHT_DP + CAPSULE_GAP_DP // 66
+
+        // Extra breathing room for the article's last lines under the capsule.
+        private const val CONTENT_BOTTOM_PAD_DP =
+            CAPSULE_BOTTOM_DP + CAPSULE_HEIGHT_DP + 12f // 70
+    }
+
     private lateinit var args: JSONObject
     private var dark = false
 
     private lateinit var root: FrameLayout
     private lateinit var webView: WebView
     private lateinit var topBar: LinearLayout
-    private lateinit var bottomBar: LinearLayout
     private lateinit var segViews: List<TextView>
-    private lateinit var readBtn: TextView
-    private lateinit var starBtn: TextView
-    private lateinit var prevBtn: TextView
-    private lateinit var nextBtn: TextView
 
     private var target = 2
     private var openTarget = 2
     private var statusInset = 0
     private var navInset = 0
-    private var hasRead = false
-    private var starred = false
+    private var hasRead by mutableStateOf(false)
+    private var starred by mutableStateOf(false)
     private var pos: Double? = null
     private var rawPos: Double? = null
     private var action: String? = null
     private var barOffsetDp = 0f
-    private var barMaxDp = 70f
+    private val capsuleOffsetDp = mutableFloatStateOf(0f)
+    private val navInsetPx = mutableIntStateOf(0)
+    private var capsuleAnimator: ValueAnimator? = null
     private var animating = false
     private var rawHtmlCache: String? = null
+    private var initialLoadStarted = false
 
     private val density get() = resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
@@ -72,6 +133,14 @@ class NativeArticleActivity : Activity() {
     private val fg: Int get() = if (dark) 0xFFF2F2F7.toInt() else 0xFF1C1C1E.toInt()
     private val fg2: Int get() = if (dark) 0xFF8E8E93.toInt() else 0xFF6E6E73.toInt()
     private val barBg: Int get() = if (dark) 0xFF141414.toInt() else 0xFFFFFFFF.toInt()
+
+    /** How far the bars travel before they are completely off screen. */
+    private fun hideExtentDp(): Float {
+        val topBarDp = if (::topBar.isInitialized && topBar.height > 0) {
+            topBar.height / density
+        } else 0f
+        return maxOf(topBarDp, navInset / density + CAPSULE_CLEARANCE_DP, 48f)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -162,7 +231,14 @@ class NativeArticleActivity : Activity() {
             ) { finishWithResult() }
         }
 
-        loadTarget(target)
+        // Load only once the WebView is attached to the Compose hierarchy, so
+        // its first committed frame is painted into the active window.
+        webView.post {
+            if (!initialLoadStarted) {
+                initialLoadStarted = true
+                loadTarget(target)
+            }
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -171,9 +247,13 @@ class NativeArticleActivity : Activity() {
     }
 
     override fun onDestroy() {
+        capsuleAnimator?.cancel()
+        capsuleAnimator = null
+        if (::topBar.isInitialized) topBar.animate().cancel()
         if (::webView.isInitialized) {
             try {
                 webView.removeJavascriptInterface("NativeArticle")
+                (webView.parent as? ViewGroup)?.removeView(webView)
                 webView.destroy()
             } catch (_: Exception) {}
         }
@@ -188,16 +268,23 @@ class NativeArticleActivity : Activity() {
     }
 
     private fun buildUi() {
+        val pageBg = if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
         root = FrameLayout(this).apply {
-            setBackgroundColor(if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+            setBackgroundColor(pageBg)
         }
         webView = WebView(this).apply {
-            setBackgroundColor(if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+            setBackgroundColor(pageBg)
+            // Backdrop samples the page behind the glass by drawing the
+            // WebView into its own layer again; without a stable hardware
+            // layer the page flickers on every redraw.
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
-        root.addView(webView, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        // Top bar: back + 3-mode segmented control (matches the Flutter reader).
+        // Top bar stays a plain native rectangle: back + 3-mode segments.
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -228,45 +315,15 @@ class NativeArticleActivity : Activity() {
         segViews = views
         topBar.addView(back)
         topBar.addView(segGroup)
+
+        val composeView = ComposeView(this).apply {
+            setContent { ReaderContent() }
+        }
+        root.addView(composeView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         root.addView(topBar, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP))
-
-        // Bottom bar: read, star, share, prev, next.
-        bottomBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(barBg)
-        }
-        readBtn = textView("\u25CB", 24f, fg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            setOnClickListener { hasRead = !hasRead; updateButtons() }
-        }
-        starBtn = textView("\u2606", 24f, fg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            setOnClickListener { starred = !starred; updateButtons() }
-        }
-        val shareBtn = textView("\u2197", 24f, fg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            setOnClickListener { shareArticle() }
-        }
-        prevBtn = textView("\u2227", 24f, fg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            setOnClickListener { if (!args.isNull("prevId")) finishWithAction("prev") }
-        }
-        nextBtn = textView("\u2228", 24f, fg).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-            setOnClickListener { if (!args.isNull("nextId")) finishWithAction("next") }
-        }
-        bottomBar.addView(readBtn)
-        bottomBar.addView(starBtn)
-        bottomBar.addView(shareBtn)
-        bottomBar.addView(prevBtn)
-        bottomBar.addView(nextBtn)
-        root.addView(bottomBar, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM))
-
         setContentView(root)
 
         root.setOnApplyWindowInsetsListener { _, insets ->
@@ -285,9 +342,8 @@ class NativeArticleActivity : Activity() {
             if (top != statusInset || bottom != navInset) {
                 statusInset = top
                 navInset = bottom
+                navInsetPx.intValue = bottom
                 topBar.setPadding(dp(4), top, dp(4), 0)
-                bottomBar.setPadding(0, 0, 0, bottom)
-                topBar.post { barMaxDp = maxOf(topBar.height.toFloat() / density, 48f) }
             }
             insets
         }
@@ -305,14 +361,6 @@ class NativeArticleActivity : Activity() {
         }
         webView.addJavascriptInterface(JsBridge(), "NativeArticle")
         updateSegments()
-        updateButtons()
-    }
-
-    private fun updateButtons() {
-        readBtn.text = if (hasRead) "\u25CF" else "\u25CB"
-        starBtn.text = if (starred) "\u2605" else "\u2606"
-        prevBtn.alpha = if (args.isNull("prevId")) 0.3f else 1f
-        nextBtn.alpha = if (args.isNull("nextId")) 0.3f else 1f
     }
 
     private fun updateSegments() {
@@ -441,7 +489,7 @@ class NativeArticleActivity : Activity() {
         d.put("serif", args.optBoolean("serif", false))
         d.put("swipeNavigation", args.optBoolean("swipeNav", true))
         d.put("contentTopInset", (statusInset / density + 48).toDouble())
-        d.put("contentBottomInset", (44 + navInset / density).toDouble())
+        d.put("contentBottomInset", (CONTENT_BOTTOM_PAD_DP + navInset / density).toDouble())
         d.put("wghtBody", if (args.isNull("wghtBody")) JSONObject.NULL else args.optDouble("wghtBody"))
         d.put("wghtBold", if (args.isNull("wghtBold")) JSONObject.NULL else args.optDouble("wghtBold"))
         val json = d.toString().replace("<", "\\u003c")
@@ -464,15 +512,29 @@ class NativeArticleActivity : Activity() {
     }
 
     private fun applyBars(animate: Boolean) {
-        val y = barOffsetDp * density
+        val yTop = -barOffsetDp * density
+        topBar.animate().cancel()
+        capsuleAnimator?.cancel()
+        capsuleAnimator = null
         if (animate) {
             animating = true
-            topBar.animate().translationY(-y).setDuration(150)
+            topBar.animate().translationY(yTop).setDuration(150)
                 .withEndAction { animating = false }.start()
-            bottomBar.animate().translationY(y).setDuration(150).start()
+            val anim = ValueAnimator.ofFloat(capsuleOffsetDp.floatValue, barOffsetDp)
+            anim.duration = 150
+            anim.interpolator = AccelerateDecelerateInterpolator()
+            anim.addUpdateListener { capsuleOffsetDp.floatValue = (it.animatedValue as Float) }
+            anim.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    animating = false
+                }
+            })
+            capsuleAnimator = anim
+            anim.start()
         } else {
-            topBar.translationY = -y
-            bottomBar.translationY = y
+            animating = false
+            topBar.translationY = yTop
+            capsuleOffsetDp.floatValue = barOffsetDp
         }
     }
 
@@ -487,12 +549,13 @@ class NativeArticleActivity : Activity() {
         when {
             message.startsWith("scrollDelta:") -> {
                 val d = message.substring("scrollDelta:".length).toFloatOrNull() ?: return
-                barOffsetDp = (barOffsetDp + d).coerceIn(0f, barMaxDp)
+                val base = if (animating) capsuleOffsetDp.floatValue else barOffsetDp
+                barOffsetDp = (base + d).coerceIn(0f, hideExtentDp())
                 applyBars(false)
             }
             message == "scrollEnd" -> {
                 if (!animating) {
-                    barOffsetDp = if (barOffsetDp > barMaxDp / 2) barMaxDp else 0f
+                    barOffsetDp = if (barOffsetDp > hideExtentDp() / 2) hideExtentDp() else 0f
                     applyBars(true)
                 }
             }
@@ -503,10 +566,7 @@ class NativeArticleActivity : Activity() {
                 message.substring("pos:".length).toDoubleOrNull()?.let { pos = it }
             }
             message == "read" -> {
-                if (!hasRead) {
-                    hasRead = true
-                    updateButtons()
-                }
+                if (!hasRead) hasRead = true
             }
             message == "swipe:next" -> if (!args.isNull("nextId")) finishWithAction("next")
             message == "swipe:prev" -> if (!args.isNull("prevId")) finishWithAction("prev")
@@ -532,11 +592,242 @@ class NativeArticleActivity : Activity() {
         finish()
     }
 
+    // --- Compose bottom bar ---
+
+    @Composable
+    private fun ReaderContent() {
+        val pageBg = if (dark) ComposeColor.Black else ComposeColor.White
+        val backdrop = rememberLayerBackdrop {
+            drawRect(pageBg)
+            drawContent()
+        }
+        val dens = LocalDensity.current
+        val bottomPad = with(dens) { navInsetPx.intValue.toDp() } + CAPSULE_BOTTOM_DP.dp
+        val accent = if (dark) ComposeColor(0xFF0091FF) else ComposeColor(0xFF0088FF)
+        val fgColor = if (dark) ComposeColor(0xFFF2F2F7) else ComposeColor(0xFF1C1C1E)
+        val surfaceTint = if (dark) ComposeColor(0x1AFFFFFF) else ComposeColor(0x6BFFFFFF)
+        val hasPrev = !args.isNull("prevId")
+        val hasNext = !args.isNull("nextId")
+
+        Box(Modifier.fillMaxSize().background(pageBg)) {
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                AndroidView(
+                    factory = { webView },
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.999f }
+                )
+            }
+
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomPad)
+                    .width(280.dp)
+                    .height(CAPSULE_HEIGHT_DP.dp)
+                    .graphicsLayer {
+                        translationY = capsuleOffsetDp.floatValue * dens.density
+                    }
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { RoundedCornerShape(50) },
+                        effects = {
+                            vibrancy()
+                            blur(2.dp.toPx())
+                            lens(11.dp.toPx(), 26.dp.toPx())
+                        },
+                        onDrawSurface = { drawRect(surfaceTint) }
+                    )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CapsuleButton(
+                        modifier = Modifier.weight(1f),
+                        icon = CapsuleIcon.READ,
+                        active = hasRead,
+                        fgColor = fgColor,
+                        activeColor = accent,
+                        onClick = { hasRead = !hasRead }
+                    )
+                    CapsuleButton(
+                        modifier = Modifier.weight(1f),
+                        icon = CapsuleIcon.STAR,
+                        active = starred,
+                        fgColor = fgColor,
+                        activeColor = accent,
+                        onClick = { starred = !starred }
+                    )
+                    CapsuleButton(
+                        modifier = Modifier.weight(1f),
+                        icon = CapsuleIcon.SHARE,
+                        fgColor = fgColor,
+                        onClick = { shareArticle() }
+                    )
+                    CapsuleButton(
+                        modifier = Modifier.weight(1f),
+                        icon = CapsuleIcon.PREV,
+                        fgColor = fgColor,
+                        enabled = hasPrev,
+                        onClick = { finishWithAction("prev") }
+                    )
+                    CapsuleButton(
+                        modifier = Modifier.weight(1f),
+                        icon = CapsuleIcon.NEXT,
+                        fgColor = fgColor,
+                        enabled = hasNext,
+                        onClick = { finishWithAction("next") }
+                    )
+                }
+            }
+        }
+    }
+
+    private enum class CapsuleIcon { READ, STAR, SHARE, PREV, NEXT }
+
+    @Composable
+    private fun CapsuleButton(
+        modifier: Modifier,
+        icon: CapsuleIcon,
+        fgColor: ComposeColor,
+        activeColor: ComposeColor = fgColor,
+        active: Boolean = false,
+        enabled: Boolean = true,
+        onClick: () -> Unit
+    ) {
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (pressed && enabled) 0.86f else 1f,
+            label = "capsuleButtonScale"
+        )
+        Box(
+            modifier = modifier
+                .fillMaxHeight()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = if (enabled) 1f else 0.3f
+                }
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            CapsuleIconCanvas(
+                icon = icon,
+                color = if (active) activeColor else fgColor,
+                filled = active
+            )
+        }
+    }
+
+    @Composable
+    private fun CapsuleIconCanvas(icon: CapsuleIcon, color: ComposeColor, filled: Boolean) {
+        Canvas(modifier = Modifier.size(24.dp)) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val u = w / 24f
+            val stroke = Stroke(
+                width = 1.9f * u,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
+            )
+            when (icon) {
+                CapsuleIcon.READ -> {
+                    val r = 8.5f * u
+                    if (filled) {
+                        drawCircle(color = color, radius = r, center = Offset(cx, cy))
+                    } else {
+                        drawCircle(color = color, radius = r, center = Offset(cx, cy), style = stroke)
+                    }
+                }
+                CapsuleIcon.STAR -> {
+                    val outer = 9.6f * u
+                    val inner = 4.35f * u
+                    val path = Path()
+                    for (i in 0 until 10) {
+                        val r = if (i % 2 == 0) outer else inner
+                        val a = Math.toRadians((-90 + i * 36).toDouble())
+                        val x = cx + (r * Math.cos(a)).toFloat()
+                        val y = cy + (r * Math.sin(a)).toFloat()
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    path.close()
+                    if (filled) {
+                        drawPath(path = path, color = color)
+                    } else {
+                        drawPath(path = path, color = color, style = stroke)
+                    }
+                }
+                CapsuleIcon.SHARE -> {
+                    drawLine(
+                        color = color,
+                        start = Offset(5.5f * u, 18.5f * u),
+                        end = Offset(18.2f * u, 5.8f * u),
+                        strokeWidth = stroke.width,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = color,
+                        start = Offset(11.2f * u, 5.8f * u),
+                        end = Offset(18.2f * u, 5.8f * u),
+                        strokeWidth = stroke.width,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = color,
+                        start = Offset(18.2f * u, 5.8f * u),
+                        end = Offset(18.2f * u, 12.8f * u),
+                        strokeWidth = stroke.width,
+                        cap = StrokeCap.Round
+                    )
+                }
+                CapsuleIcon.PREV -> {
+                    drawLine(
+                        color = color,
+                        start = Offset(5.8f * u, 14.8f * u),
+                        end = Offset(12f * u, 8.6f * u),
+                        strokeWidth = stroke.width,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = color,
+                        start = Offset(12f * u, 8.6f * u),
+                        end = Offset(18.2f * u, 14.8f * u),
+                        strokeWidth = stroke.width,
+                        cap = StrokeCap.Round
+                    )
+                }
+                CapsuleIcon.NEXT -> {
+                    drawLine(
+                        color = color,
+                        start = Offset(5.8f * u, 9.2f * u),
+                        end = Offset(12f * u, 15.4f * u),
+                        strokeWidth = stroke.width,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = color,
+                        start = Offset(12f * u, 15.4f * u),
+                        end = Offset(18.2f * u, 9.2f * u),
+                        strokeWidth = stroke.width,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+    }
+
     // --- injected JS (same behaviour as the Flutter reader) ---
 
     private fun rawStartJs(): String {
         val top = (statusInset / density + 48).toInt()
-        val bottom = (44 + navInset / density).toInt()
+        val bottom = (CONTENT_BOTTOM_PAD_DP + navInset / density).toInt()
         val wb = if (args.isNull("wghtBody")) null else args.optDouble("wghtBody")
         val wbBold = if (args.isNull("wghtBold")) null else args.optDouble("wghtBold")
         val wbCss = if (wb != null) {
@@ -566,6 +857,8 @@ class NativeArticleActivity : Activity() {
 
     private fun rawFinishJs(): String {
         val f = rawPos ?: 0.0
+        val shiftCss = (navInset / density + CAPSULE_CLEARANCE_DP).toInt()
+        val maxCss = hideExtentDp().toInt()
         val sb = StringBuilder()
         // Scroll hook: rAF-coalesced delta + position reporting + scroll end.
         sb.append("(function(){")
@@ -632,15 +925,14 @@ class NativeArticleActivity : Activity() {
             sb.append("window.__frliteRawPos=true;")
         }
 
-        // Shift publisher pinned bottom bars above our native toolbar (44dp),
-        // and slide them down/up together with it so they never float in the
-        // middle of the page once the native bar hides on scroll.
-        val barMaxCss = maxOf(barMaxDp, 48f).toInt()
+        // Shift publisher pinned bottom bars above our floating capsule, and
+        // slide them down/up together with it so they never float in the middle
+        // of the page once the capsule hides on scroll.
         sb.append("(function(){if(window.__frliteBarShifted)return;window.__frliteBarShifted=true;")
-        sb.append("var MAX=").append(barMaxCss).append(",bo=0,ms=[];")
+        sb.append("var SHIFT=").append(shiftCss).append(",MAX=").append(maxCss).append(",bo=0,ms=[];")
         sb.append("function apply(anim){var p=MAX>0?Math.min(1,Math.max(0,bo/MAX)):0;")
         sb.append("for(var i=0;i<ms.length;i++){var m=ms[i],e=m.e,h=m.h;")
-        sb.append("var z=-44+p*(44+h+8);")
+        sb.append("var z=-SHIFT+p*(SHIFT+h+8);")
         sb.append("e.style.setProperty('transition',anim?'transform 150ms cubic-bezier(0.4,0,0.2,1)':'none','important');")
         sb.append("e.style.setProperty('transform','translateY('+z.toFixed(1)+'px)','important');}}")
         sb.append("function shift(){var all=document.querySelectorAll('body *');var found=0;")
