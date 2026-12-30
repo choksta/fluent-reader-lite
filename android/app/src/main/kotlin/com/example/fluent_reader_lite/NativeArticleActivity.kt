@@ -318,8 +318,8 @@ class NativeArticleActivity : ComponentActivity() {
         val labels = listOf("\u539f\u6587", "\u5168\u6587", "\u7f51\u9875")
         val views = ArrayList<TextView>()
         for ((i, label) in labels.withIndex()) {
-            val tv = textView(label, 13f, fg2).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(54), dp(30))
+            val tv = textView(label, 15f, fg2).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(60), dp(32))
                 setOnClickListener { if (target != i) switchTo(i) }
             }
             views.add(tv)
@@ -993,6 +993,11 @@ class NativeArticleActivity : ComponentActivity() {
         sb.append("if(!its){its=document.createElement('style');its.id='frlite-it-css';")
         sb.append("its.textContent='.footer{display:none!important}.fixed-btn{display:none!important}';")
         sb.append("(document.head||document.documentElement).appendChild(its);}}")
+        sb.append("if(/(^|\\.)mydrivers\\.com$/.test(location.hostname||'')){")
+        sb.append("var kc=document.getElementById('frlite-kkj-css');")
+        sb.append("if(!kc){kc=document.createElement('style');kc.id='frlite-kkj-css';")
+        sb.append("kc.textContent='.newsinfo_bottom{display:none!important}.fh_top,#gotop{display:none!important}';")
+        sb.append("(document.head||document.documentElement).appendChild(kc);}}")
         if (wbCss.isNotEmpty()) {
             sb.append("var fs=document.getElementById('frlite-wght');")
             sb.append("if(!fs){fs=document.createElement('style');fs.id='frlite-wght';")
@@ -1096,6 +1101,33 @@ class NativeArticleActivity : ComponentActivity() {
         sb.append("if(!v&&t)v=(t.getAttribute('data-news-comment-count')||'').trim();")
         sb.append("if(!v)v='0';")
         sb.append("if(!shown||v!==last){shown=true;last=v;cpost('comment:'+v);}}")
+        sb.append("upd();setInterval(upd,700);})();")
+
+        // 快科技 (mydrivers): hide their fixed bottom bar and back-to-top
+        // button, keep the count synced and jump to the in-page comments
+        // (#MyComments, loaded by GetNewsViewComments on the mobile page).
+        sb.append("(function(){var host=location.hostname||'';")
+        sb.append("var isKKJ=/(^|\\.)mydrivers\\.com$/.test(host)||!!document.querySelector('.newsinfo_bottom');")
+        sb.append("if(!isKKJ)return;")
+        sb.append("var kc=document.getElementById('frlite-kkj-css');")
+        sb.append("if(!kc){kc=document.createElement('style');kc.id='frlite-kkj-css';")
+        sb.append("kc.textContent='.newsinfo_bottom{display:none!important}.fh_top,#gotop{display:none!important}';")
+        sb.append("(document.head||document.documentElement).appendChild(kc);}")
+        sb.append("window.__frliteJumpComment=function(){")
+        sb.append("var el=document.querySelector('#MyComments');")
+        sb.append("if(el&&el.previousElementSibling&&/(^|\\s)plunt(\\s|$)/.test(el.previousElementSibling.className||'')){")
+        sb.append("el=el.previousElementSibling;}")
+        sb.append("if(!el)el=document.querySelector('.plunt');")
+        sb.append("if(!el)return false;")
+        sb.append("var y=el.getBoundingClientRect().top+(window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0);")
+        sb.append("try{window.scrollTo({top:y,behavior:'smooth'});}catch(e){window.scrollTo(0,y);}return true;};")
+        sb.append("function kpost(m){try{NativeArticle.post(m)}catch(e){}}")
+        sb.append("var shown=false,last=null;")
+        sb.append("function upd(){var bar=document.querySelector('.newsinfo_bottom');")
+        sb.append("if(!bar){if(shown){shown=false;kpost('commentOff');}return;}")
+        sb.append("var t=document.querySelector('#span_reviewcount_bootom')||document.querySelector('#tpinglun');")
+        sb.append("var v=t?(t.textContent||'').trim():'';if(!v)v='0';")
+        sb.append("if(!shown||v!==last){shown=true;last=v;kpost('comment:'+v);}}")
         sb.append("upd();setInterval(upd,700);})();")
 
         // Shift publisher pinned bottom bars above our floating capsule, and

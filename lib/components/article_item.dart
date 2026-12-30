@@ -244,6 +244,13 @@ class _ArticleItemState extends State<ArticleItem> {
         return 'https://m.ithome.com/html/${m.group(1)}${m.group(2)}${m.group(3)}.htm';
       }
     }
+    if (uri != null &&
+        (uri.host == 'news.mydrivers.com' || uri.host == 'www.mydrivers.com')) {
+      final m = RegExp(r'^/\d+/\d+/(\d+)\.htm$').firstMatch(uri.path);
+      if (m != null) {
+        return 'https://m.mydrivers.com/newsview/${m.group(1)}.html';
+      }
+    }
     return link;
   }
 

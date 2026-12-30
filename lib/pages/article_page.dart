@@ -717,6 +717,15 @@ class ArticlePageState extends State<ArticlePage> {
         );
       }
     }
+    if (uri != null &&
+        (uri.host == 'news.mydrivers.com' || uri.host == 'www.mydrivers.com')) {
+      final m = RegExp(r'^/\d+/\d+/(\d+)\.htm$').firstMatch(uri.path);
+      if (m != null) {
+        return Uri.parse(
+          'https://m.mydrivers.com/newsview/${m.group(1)}.html',
+        );
+      }
+    }
     return Uri.parse(link);
   }
 
