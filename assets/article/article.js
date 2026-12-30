@@ -48,6 +48,10 @@ function isTrackingPixel(img, url) {
 
 function postStatus(message) {
     try {
+        if (window.NativeArticle && typeof NativeArticle.post === "function") {
+            NativeArticle.post(message)
+            return
+        }
         ArticleStatus.postMessage(message)
     } catch (_) {
         // Channel not attached; ignore.

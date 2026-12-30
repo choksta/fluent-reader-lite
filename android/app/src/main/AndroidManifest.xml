@@ -65,6 +65,15 @@
             android:name="io.flutter.plugins.urllauncher.WebViewActivity"
             android:theme="@style/InAppBrowserTheme"
             tools:replace="android:theme" />
+        <!-- Native article reader: WebView draws straight through the system
+             compositor instead of a Flutter platform-view texture. -->
+        <activity
+            android:name=".NativeArticleActivity"
+            android:exported="false"
+            android:theme="@style/NativeArticleLight"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize" />
         <receiver
             android:name=".BgCheckReceiver"
             android:exported="true">

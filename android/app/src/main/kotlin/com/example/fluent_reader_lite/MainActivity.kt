@@ -16,9 +16,16 @@ class MainActivity : FlutterActivity() {
     // Native file picker for OPML: no file_picker plugin (its AGP/AAR conflicts
     // broke this project before), just the platform document picker.
     private var pendingOpmlResult: MethodChannel.Result? = null
+    private var pendingArticleResult: MethodChannel.Result? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 2003) {
+            val pending = pendingArticleResult ?: return
+            pendingArticleResult = null
+            pending.success(if (resultCode == RESULT_OK) data?.getStringExtra("result") else null)
+            return
+        }
         if (requestCode != 2002) return
         val result = pendingOpmlResult ?: return
         pendingOpmlResult = null
@@ -93,6 +100,20 @@ class MainActivity : FlutterActivity() {
                         )
                     }
                     result.success(null)
+                }
+                "openNativeArticle" -> {
+                    val args = call.arguments as? String
+                    if (args == null) {
+                        result.error("bad_args", "article args required", null)
+                    } else if (pendingArticleResult != null) {
+                        result.error("busy", "article already open", null)
+                    } else {
+                        pendingArticleResult = result
+                        NativeArticleBridge.argsJson = args
+                        startActivityForResult(
+                            Intent(this, NativeArticleActivity::class.java), 2003
+                        )
+                    }
                 }
                 "pickOpmlText" -> {
                     if (pendingOpmlResult != null) {

@@ -43,6 +43,28 @@
          manifest). isLightTheme=true so WebView reports prefers-color-scheme:
          light; values-night/styles.xml provides the dark counterpart. -->
     <style name="InAppBrowserTheme" parent="@android:style/Theme.Light.NoTitleBar.Fullscreen" />
+    <!-- Native article reader themes: isLightTheme drives WebView's
+         prefers-color-scheme for raw publisher pages. -->
+    <style name="NativeArticleLight" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">always</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="NativeArticleDark" parent="@android:style/Theme.NoTitleBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28">always</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
     <style name="ArticleWebView" parent="@android:style/Widget.WebView">
         <!-- The reader theme can differ from Android's theme. Keep the native
              thumb visible on both light and dark article backgrounds. -->

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fluent_reader_lite/components/cached_image.dart';
 import 'package:fluent_reader_lite/components/article_focus_scope.dart';
 import 'package:fluent_reader_lite/components/dismissible_background.dart';
@@ -14,6 +16,7 @@ import 'package:fluent_reader_lite/utils/utils.dart';
 import 'package:fluent_reader_lite/utils/system_font_weight.dart';
 import 'package:fluent_reader_lite/utils/design_tokens.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -109,6 +112,10 @@ class _ArticleItemState extends State<ArticleItem> {
     } else {
       ArticleFocusScope.maybeOf(context)?.showArticle();
       var isSource = Navigator.of(context).canPop();
+      if (!Global.isTablet(context)) {
+        _openNativeArticle(widget.item, widget.source, isSource);
+        return;
+      }
       if (ArticlePage.state.currentWidget != null) {
         ArticlePage.state.currentState!.loadNewItem(
           widget.item.id,
@@ -128,6 +135,116 @@ class _ArticleItemState extends State<ArticleItem> {
         );
       }
     }
+  }
+
+  /// Phone layout: the reader is a native Android Activity (WebView drawn by the
+  /// system compositor), returning state changes when it closes.
+  Future<void> _openNativeArticle(
+    RSSItem item,
+    RSSSource? source,
+    bool isSource,
+  ) async {
+    final feed = isSource
+        ? (Global.feedsModel!.source ?? Global.feedsModel!.all)
+        : Global.feedsModel!.all;
+    final idx = feed.iids.indexOf(item.id);
+    final prevId = idx > 0 ? feed.iids[idx - 1] : null;
+    final nextId =
+        (idx >= 0 && idx < feed.iids.length - 1) ? feed.iids[idx + 1] : null;
+    final brightness = CupertinoTheme.brightnessOf(context);
+    final args = <String, dynamic>{
+      'itemId': item.id,
+      'title': item.title,
+      'creator': item.creator ?? '',
+      'dateText': DateFormat.yMd(Localizations.localeOf(context).toString())
+          .add_Hm()
+          .format(item.date),
+      'sourceName': source?.name ?? '',
+      'link': item.link,
+      'rawUrl': _rawMobileUrl(item.link),
+      'content': item.content,
+      'openTarget': (source?.openTarget ?? SourceOpenTarget.Local).index,
+      'dark': brightness == Brightness.dark,
+      'fontSize': Store.getArticleFontSize(),
+      'lineHeight': Store.getArticleLineHeight(),
+      'margin': Store.getArticleMargin(),
+      'justify': Store.getArticleJustify(),
+      'serif': Store.getArticleSerif(),
+      'swipeNav': Store.getSwipeNav(),
+      'wghtBody': wghtForLogical(400),
+      'wghtBold': wghtForLogical(800),
+      'scrollRead': Store.getScrollRead(),
+      'readFraction': Store.getReadPosition(item.id),
+      'rawFraction': Store.getReadPosition('raw:${item.id}'),
+      'hasRead': item.hasRead,
+      'starred': item.starred,
+      'prevId': prevId,
+      'nextId': nextId,
+    };
+    String? raw;
+    try {
+      raw = await const MethodChannel('frlite/bgcheck')
+          .invokeMethod<String>('openNativeArticle', jsonEncode(args));
+    } catch (_) {
+      raw = null;
+    }
+    if (!mounted || raw == null) return;
+    Map<String, dynamic>? res;
+    try {
+      res = jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return;
+    }
+    final itemId = item.id;
+    final read = res['hasRead'] == true;
+    final st = res['starred'] == true;
+    if (read != item.hasRead) {
+      await Global.itemsModel!.updateItem(itemId, read: read);
+    }
+    if (st != item.starred) {
+      await Global.itemsModel!.updateItem(itemId, starred: st);
+    }
+    final p = res['pos'];
+    if (p is num && p > 0) Store.setReadPosition(itemId, p.toDouble());
+    final rp = res['rawPos'];
+    if (rp is num && rp > 0) {
+      Store.setReadPosition('raw:$itemId', rp.toDouble());
+    }
+    final ot = res['openTarget'];
+    if (ot is int &&
+        source != null &&
+        ot >= 0 &&
+        ot < SourceOpenTarget.values.length &&
+        source.openTarget.index != ot) {
+      await Global.sourcesModel!.put(
+        source.clone()..openTarget = SourceOpenTarget.values[ot],
+      );
+    }
+    if (!mounted) return;
+    final latestSource = Global.sourcesModel!.getSource(item.source) ?? source;
+    final action = res['action'];
+    if (action == 'prev' && prevId != null) {
+      final prev = Global.itemsModel!.getItem(prevId);
+      if (prev != null && mounted) {
+        _openNativeArticle(prev, latestSource, isSource);
+      }
+    } else if (action == 'next' && nextId != null) {
+      final next = Global.itemsModel!.getItem(nextId);
+      if (next != null && mounted) {
+        _openNativeArticle(next, latestSource, isSource);
+      }
+    }
+  }
+
+  static String _rawMobileUrl(String link) {
+    final uri = Uri.tryParse(link);
+    if (uri != null && uri.host == 'www.ithome.com') {
+      final m = RegExp(r'^/(\d+)/(\d+)/(\d+)\.htm$').firstMatch(uri.path);
+      if (m != null) {
+        return 'https://m.ithome.com/html/${m.group(1)}${m.group(2)}${m.group(3)}.htm';
+      }
+    }
+    return link;
   }
 
   void _openActionSheet() {
