@@ -340,6 +340,11 @@ class ArticlePageState extends State<ArticlePage> {
     _controller?.runJavaScript(
       '(function(){if(window.__barScrollHooked)return;'
       'window.__barScrollHooked=true;var lastY=null;var lastSave=0;var lastF=null;'
+      // One scroll fires report() from both document and window capture
+      // listeners; coalesce deltas to a single message per frame.
+      'var pd=0,ds=false;'
+      'function fd(){ds=false;if(pd!==0){'
+      'ArticleStatus.postMessage("scrollDelta:"+pd.toFixed(1));pd=0;}}'
       'function pos(d){try{return Math.max('
       'd.documentElement&&d.documentElement.scrollTop||0,'
       'd.body&&d.body.scrollTop||0,'
@@ -351,19 +356,24 @@ class ArticlePageState extends State<ArticlePage> {
       'var fs=document.getElementsByTagName("iframe");'
       'if(fs.length){for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
       'if(d)y=Math.max(y,pos(d))}catch(e){}}}'
-      'if(lastY!==null&&y!==lastY&&!window.__frliteRawRestoring)'
-      'ArticleStatus.postMessage("scrollDelta:"+(y-lastY).toFixed(1));lastY=y;'
+      'if(lastY!==null&&y!==lastY&&!window.__frliteRawRestoring){'
+      'pd+=y-lastY;if(!ds){ds=true;requestAnimationFrame(fd);}}lastY=y;'
       'var now=Date.now();'
       'if(window.__frliteRawPos&&now-lastSave>400){lastSave=now;var f=frac();'
       'if(f>=0&&(lastF===null||Math.abs(f-lastF)>0.004)){lastF=f;'
       'ArticleStatus.postMessage("posraw:"+f.toFixed(4));}}}'
+      // One scroll event reaches report() from both the document and window
+      // capture listeners; coalesce all of them to one DOM read per frame.
+      'var rp=false;'
+      'function schedule(){if(rp)return;rp=true;'
+      'requestAnimationFrame(function(){rp=false;report();});}'
       'function hookFrames(){var fs=document.getElementsByTagName("iframe");'
       'for(var i=0;i<fs.length;i++){try{var d=fs[i].contentDocument;'
-      'if(!d)continue;d.addEventListener("scroll",report,true);'
+      'if(!d)continue;d.addEventListener("scroll",schedule,true);'
       'if(d.defaultView)d.defaultView.addEventListener('
-      '"scroll",report,{passive:true,capture:true})}catch(e){}}}'
-      'document.addEventListener("scroll",report,true);'
-      'window.addEventListener("scroll",report,{passive:true,capture:true});'
+      '"scroll",schedule,{passive:true,capture:true})}catch(e){}}}'
+      'document.addEventListener("scroll",schedule,true);'
+      'window.addEventListener("scroll",schedule,{passive:true,capture:true});'
       'window.addEventListener("load",hookFrames,{passive:true});'
       'setInterval(report,300);})();',
     );

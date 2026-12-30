@@ -128,6 +128,18 @@ function setupScrollTracking(trackRead) {
     let sentRead = false
     let lastSave = 0
     let lastY = null
+    // Coalesce scroll deltas to one channel message per frame: scroll events
+    // can fire several times within a single frame, and each postMessage wakes
+    // the Flutter isolate while it is trying to paint the moving bar.
+    let pendingDelta = 0
+    let deltaScheduled = false
+    const flushDelta = () => {
+        deltaScheduled = false
+        if (pendingDelta !== 0) {
+            postStatus("scrollDelta:" + pendingDelta.toFixed(1))
+            pendingDelta = 0
+        }
+    }
     const markRead = () => {
         if (sentRead || !trackRead) return
         sentRead = true
@@ -149,7 +161,11 @@ function setupScrollTracking(trackRead) {
         // Unthrottled and tiny: the native bar mirrors this delta so it hides
         // in sync with the finger instead of jumping after the 400ms save tick.
         if (lastY !== null && y !== lastY && !window.__frliteRestoring) {
-            postStatus("scrollDelta:" + (y - lastY).toFixed(1))
+            pendingDelta += y - lastY
+            if (!deltaScheduled) {
+                deltaScheduled = true
+                requestAnimationFrame(flushDelta)
+            }
         }
         lastY = y
         const f = scrollFraction()
