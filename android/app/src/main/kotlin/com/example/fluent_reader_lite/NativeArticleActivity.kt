@@ -27,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -132,6 +133,7 @@ class NativeArticleActivity : ComponentActivity() {
     private var barOffsetDp = 0f
     private val capsuleOffsetDp = mutableFloatStateOf(0f)
     private val navInsetPx = mutableIntStateOf(0)
+    private val pageBarHeightDp = mutableFloatStateOf(0f)
     private var capsuleAnimator: ValueAnimator? = null
     private var animating = false
     private var rawHtmlCache: String? = null
@@ -151,7 +153,8 @@ class NativeArticleActivity : ComponentActivity() {
         val topBarDp = if (::topBar.isInitialized && topBar.height > 0) {
             topBar.height / density
         } else 0f
-        return maxOf(topBarDp, navInset / density + CAPSULE_CLEARANCE_DP, 48f)
+        val bottomDp = maxOf(navInset / density, pageBarHeightDp.floatValue)
+        return maxOf(topBarDp, bottomDp + CAPSULE_CLEARANCE_DP, 48f)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -194,7 +197,10 @@ class NativeArticleActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                if (target == 2) commentVisible = false
+                if (target == 2) {
+                    commentVisible = false
+                    pageBarHeightDp.floatValue = 0f
+                }
                 // A synchronous evaluate here can run before the new document
                 // commits and get discarded with the outgoing page; retry once
                 // the frame is committed (idempotent guards inside the JS).
@@ -414,6 +420,7 @@ class NativeArticleActivity : ComponentActivity() {
         applyBars(false)
         commentVisible = false
         commentText = "0"
+        pageBarHeightDp.floatValue = 0f
         when (t) {
             0 -> loadTemplate(args.optString("content"), false)
             1 -> loadFull(previous)
@@ -574,6 +581,10 @@ class NativeArticleActivity : ComponentActivity() {
                     applyBars(true)
                 }
             }
+            message.startsWith("pagebar:") -> {
+                pageBarHeightDp.floatValue =
+                    (message.substring("pagebar:".length).toFloatOrNull() ?: 0f).coerceAtLeast(0f)
+            }
             message == "commentOff" -> {
                 commentVisible = false
             }
@@ -631,7 +642,13 @@ class NativeArticleActivity : ComponentActivity() {
             drawContent()
         }
         val dens = LocalDensity.current
-        val bottomPad = with(dens) { navInsetPx.intValue.toDp() } + CAPSULE_BOTTOM_DP.dp
+        val navDp = with(dens) { navInsetPx.intValue.toDp() }
+        // JS reports CSS px, which already match dp in the article WebView.
+        val pageBarDp = pageBarHeightDp.floatValue.dp
+        val bottomPad by animateDpAsState(
+            targetValue = maxOf(navDp, pageBarDp) + CAPSULE_BOTTOM_DP.dp,
+            label = "capsuleBottomPad"
+        )
         val accent = if (dark) ComposeColor(0xFF0091FF) else ComposeColor(0xFF0088FF)
         val fgColor = if (dark) ComposeColor(0xFFF2F2F7) else ComposeColor(0xFF1C1C1E)
         val surfaceTint = if (dark) ComposeColor(0x1AFFFFFF) else ComposeColor(0x6BFFFFFF)
@@ -982,11 +999,11 @@ class NativeArticleActivity : ComponentActivity() {
         sb.append("var top=$top,bottom=$bottom;")
         sb.append("var st=document.getElementById('frlite-pad');")
         sb.append("if(!st){st=document.createElement('style');st.id='frlite-pad';")
-        sb.append("st.textContent='body{padding-top:'+top+'px!important;padding-bottom:'+bottom+'px!important}';")
+        sb.append("st.textContent='body{padding-top:'+top+'px!important;padding-bottom:var(--frlite-pb,'+bottom+'px)!important}';")
         sb.append("(document.head||document.documentElement).appendChild(st);}")
         sb.append("function pad(){var b=document.body;if(!b)return;")
         sb.append("b.style.setProperty('padding-top',top+'px','important');")
-        sb.append("b.style.setProperty('padding-bottom',bottom+'px','important');}")
+        sb.append("b.style.setProperty('padding-bottom','var(--frlite-pb,'+bottom+'px)','important');}")
         sb.append("pad();")
         sb.append("if(/(^|\\.)ithome\\.com$/.test(location.hostname||'')){")
         sb.append("var its=document.getElementById('frlite-it-css');")
@@ -1010,8 +1027,13 @@ class NativeArticleActivity : ComponentActivity() {
 
     private fun rawFinishJs(): String {
         val f = rawPos ?: 0.0
-        val shiftCss = (navInset / density + CAPSULE_CLEARANCE_DP).toInt()
-        val maxCss = hideExtentDp().toInt()
+        val topBarDp = if (::topBar.isInitialized && topBar.height > 0) {
+            topBar.height / density
+        } else {
+            statusInset / density + 44f
+        }
+        val topCss = String.format(java.util.Locale.US, "%.2f", topBarDp)
+        val navCss = String.format(java.util.Locale.US, "%.2f", navInset / density)
         val sb = StringBuilder()
         // Scroll hook: rAF-coalesced delta + position reporting + scroll end.
         sb.append("(function(){")
@@ -1130,29 +1152,41 @@ class NativeArticleActivity : ComponentActivity() {
         sb.append("if(!shown||v!==last){shown=true;last=v;kpost('comment:'+v);}}")
         sb.append("upd();setInterval(upd,700);})();")
 
-        // Shift publisher pinned bottom bars above our floating capsule, and
-        // slide them down/up together with it so they never float in the middle
-        // of the page once the capsule hides on scroll.
+        // Generic page adaptation: keep wide fixed bottom bars where the page
+        // put them, float our capsule just above them, and slide both away
+        // together on scroll (so the publisher's bar is never pushed far up).
         sb.append("(function(){if(window.__frliteBarShifted)return;window.__frliteBarShifted=true;")
-        sb.append("var SHIFT=").append(shiftCss).append(",MAX=").append(maxCss).append(",bo=0,ms=[];")
-        sb.append("function apply(anim){var p=MAX>0?Math.min(1,Math.max(0,bo/MAX)):0;")
-        sb.append("for(var i=0;i<ms.length;i++){var m=ms[i],e=m.e,h=m.h;")
-        sb.append("var z=-SHIFT+p*(SHIFT+h+8);")
+        sb.append("var TOP=").append(topCss).append(",NAV=").append(navCss)
+        sb.append(",CLEAR=").append(CAPSULE_CLEARANCE_DP.toInt())
+        sb.append(",PAD=").append(CONTENT_BOTTOM_PAD_DP.toInt()).append(";")
+        sb.append("var bo=0,ms=[],barH=0,T=Math.max(TOP,NAV+CLEAR,48);")
+        sb.append("function calc(){var h=0;for(var i=0;i<ms.length;i++){if(ms[i].h>h)h=ms[i].h;}")
+        sb.append("barH=h;T=Math.max(TOP,Math.max(NAV,h)+CLEAR,48);}")
+        sb.append("function apply(anim){var p=T>0?Math.min(1,Math.max(0,bo/T)):0;")
+        sb.append("for(var i=0;i<ms.length;i++){var e=ms[i].e;")
         sb.append("e.style.setProperty('transition',anim?'transform 150ms cubic-bezier(0.4,0,0.2,1)':'none','important');")
-        sb.append("e.style.setProperty('transform','translateY('+z.toFixed(1)+'px)','important');}}")
-        sb.append("function shift(){var all=document.querySelectorAll('body *');var found=0;")
+        sb.append("e.style.setProperty('transform','translateY('+(p*T).toFixed(1)+'px)','important');}}")
+        sb.append("function notify(){try{NativeArticle.post('pagebar:'+Math.round(barH))}catch(e){}")
+        sb.append("document.documentElement.style.setProperty('--frlite-pb',Math.round(Math.max(NAV,barH)+PAD)+'px');}")
+        sb.append("function scan(){var all=document.querySelectorAll('body *');var changed=false;")
         sb.append("for(var i=0;i<all.length;i++){var e=all[i];")
         sb.append("if(e.getAttribute('data-bar-shifted'))continue;")
         sb.append("var cs=window.getComputedStyle(e);")
-        sb.append("if(cs.position==='fixed'&&parseFloat(cs.bottom)<=1){")
-        sb.append("var h=e.getBoundingClientRect().height||48;")
-        sb.append("e.setAttribute('data-bar-shifted','1');ms.push({e:e,h:h});found++;}}")
-        sb.append("if(found)apply(false);return found;}")
+        sb.append("if(cs.position!=='fixed')continue;var b=parseFloat(cs.bottom);if(!(b<=2))continue;")
+        sb.append("if(cs.display==='none'||cs.visibility==='hidden'||parseFloat(cs.opacity)===0||cs.pointerEvents==='none')continue;")
+        sb.append("var r=e.getBoundingClientRect();")
+        sb.append("if(r.height<16||r.width<window.innerWidth*0.5)continue;")
+        sb.append("e.setAttribute('data-bar-shifted','1');ms.push({e:e,h:r.height});changed=true;}")
+        sb.append("if(changed){calc();apply(false);notify();}return changed;}")
         sb.append("window.__frliteWebShift=function(kind,d){")
-        sb.append("if(kind==='d'){bo=Math.min(MAX,Math.max(0,bo+d));apply(false);}")
-        sb.append("else{bo=bo>MAX/2?MAX:0;apply(true);}};")
-        sb.append("var m=0,miss=0,u=setInterval(function(){var n=shift();miss=n>0?0:miss+1;")
-        sb.append("if(++m>3||miss>=2)clearInterval(u)},200);})();")
+        sb.append("if(kind==='d'){bo=Math.min(T,Math.max(0,bo+d));apply(false);}")
+        sb.append("else{bo=bo>T/2?T:0;apply(true);}};")
+        sb.append("var tries=0,fast=setInterval(function(){var n=scan();")
+        sb.append("if(n){clearInterval(fast);var slow=setInterval(scan,1500);")
+        sb.append("setTimeout(function(){clearInterval(slow)},15000);}")
+        sb.append("else if(++tries>20){clearInterval(fast);}},400);")
+        sb.append("window.addEventListener('load',function(){setTimeout(scan,300);});")
+        sb.append("window.addEventListener('resize',scan);})();")
         return sb.toString()
     }
 }
