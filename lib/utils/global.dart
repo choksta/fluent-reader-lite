@@ -28,6 +28,9 @@ abstract class Global {
   static ServiceHandler? service;
   static Database? db;
   static Jaguar? server;
+  // True while the cold-start sync is running; prevents the first resumed
+  // lifecycle event from queueing a duplicate full sync right after launch.
+  static bool coldStartSyncing = false;
   static final GlobalKey<NavigatorState> articlePanel = GlobalKey();
 
   static void init() {
@@ -62,53 +65,58 @@ abstract class Global {
   }
 
   static void _initContents() async {
-    db = await DatabaseHelper.getDatabase();
-    // 0 means "never delete", so skip the entire cleanup pass.
-    if (globalModel!.keepItemsDays > 0) {
-      final cutoff = DateTime.now()
-          .subtract(Duration(days: globalModel!.keepItemsDays))
-          .millisecondsSinceEpoch;
-    // Collect the ids first so saved reading positions for expired articles
-    // can be dropped together with the rows.
-    final expired = await db!.query(
-      "items",
-      columns: ["iid"],
-      where: "date < ? AND starred = 0",
-      whereArgs: [cutoff],
-    );
-    await db!.delete(
-      "items",
-      where: "date < ? AND starred = 0",
-      whereArgs: [cutoff],
-    );
-      if (expired.isNotEmpty) {
-        Store.removeReadPositions(expired.map((r) => r["iid"] as String));
-      }
-    }
-    // The local asset server only backs article rendering. If its port is still
-    // held by a previous instance, serve() throws — and letting that propagate
-    // would skip every step below, leaving the UI on a spinner forever.
+    coldStartSyncing = true;
     try {
-      server = Jaguar(address: "127.0.0.1", port: 9000);
-      server!.addRoute(serveFlutterAssets());
-      await server!.serve();
-    } catch (exp) {
-      server = null;
-      Store.setErrorLog("article server: $exp");
-    }
-    await sourcesModel!.init();
-    await feedsModel!.all.init();
-    if (globalModel!.syncOnStart) {
-      await syncModel!.syncWithService(bypassThrottle: true);
-      // On a cold start right after the phone wakes, the network stack may not
-      // be ready yet and every fetch fails. Retry once shortly after instead of
-      // leaving the list stale until the user pulls to refresh.
-      if (!syncModel!.lastSyncSuccess) {
-        await Future.delayed(const Duration(seconds: 5));
-        await syncModel!.syncWithService(bypassThrottle: true);
+      db = await DatabaseHelper.getDatabase();
+      // 0 means "never delete", so skip the entire cleanup pass.
+      if (globalModel!.keepItemsDays > 0) {
+        final cutoff = DateTime.now()
+            .subtract(Duration(days: globalModel!.keepItemsDays))
+            .millisecondsSinceEpoch;
+      // Collect the ids first so saved reading positions for expired articles
+      // can be dropped together with the rows.
+      final expired = await db!.query(
+        "items",
+        columns: ["iid"],
+        where: "date < ? AND starred = 0",
+        whereArgs: [cutoff],
+      );
+      await db!.delete(
+        "items",
+        where: "date < ? AND starred = 0",
+        whereArgs: [cutoff],
+      );
+        if (expired.isNotEmpty) {
+          Store.removeReadPositions(expired.map((r) => r["iid"] as String));
+        }
       }
+      // The local asset server only backs article rendering. If its port is still
+      // held by a previous instance, serve() throws — and letting that propagate
+      // would skip every step below, leaving the UI on a spinner forever.
+      try {
+        server = Jaguar(address: "127.0.0.1", port: 9000);
+        server!.addRoute(serveFlutterAssets());
+        await server!.serve();
+      } catch (exp) {
+        server = null;
+        Store.setErrorLog("article server: $exp");
+      }
+      await sourcesModel!.init();
+      await feedsModel!.all.init();
+      if (globalModel!.syncOnStart) {
+        await syncModel!.syncWithService(bypassThrottle: true);
+        // On a cold start right after the phone wakes, the network stack may not
+        // be ready yet and every fetch fails. Retry once shortly after instead of
+        // leaving the list stale until the user pulls to refresh.
+        if (!syncModel!.lastSyncSuccess) {
+          await Future.delayed(const Duration(seconds: 5));
+          await syncModel!.syncWithService(bypassThrottle: true);
+        }
+      }
+      Utils.cleanupImageCache();
+    } finally {
+      coldStartSyncing = false;
     }
-    Utils.cleanupImageCache();
   }
 
   static Brightness currentBrightness(BuildContext context) {

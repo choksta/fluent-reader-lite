@@ -62,6 +62,10 @@ class ArticlePageState extends State<ArticlePage> {
   WebViewController? _controller;
   bool _pagePaddingInjected = false;
   final _articleBarHide = ValueNotifier<double>(0);
+  // Lightweight feedback while switching articles/modes after the first render:
+  // the reused WebView keeps showing the old page until the new one is ready,
+  // so a delayed small spinner gives a clear "loading" cue without covering it.
+  final _switchLoading = ValueNotifier<bool>(false);
   Brightness? _brightness;
   int requestId = 0;
   _ArticleLoadState loaded = _ArticleLoadState.Loading;
@@ -89,6 +93,7 @@ class ArticlePageState extends State<ArticlePage> {
   void loadNewItem(String? id, {bool? isSource}) {
     ArticleFocusScope.maybeOf(context)?.showArticle();
     requestId += 1;
+    _beginSwitchLoading(requestId);
     // With scroll-to-read enabled, mark read is deferred to the reader
     // reaching the end (reported from article.js) instead of on open.
     final opening = id == null ? null : Global.itemsModel!.getItem(id);
@@ -128,12 +133,26 @@ class ArticlePageState extends State<ArticlePage> {
     _updateArticleTheme();
   }
 
+  void _beginSwitchLoading(int currId) {
+    if (!_everLoaded) return;
+    _switchLoading.value = false;
+    Future<void>.delayed(const Duration(milliseconds: 120), () {
+      if (!mounted || currId != requestId) return;
+      if (loaded == _ArticleLoadState.Loading) _switchLoading.value = true;
+    });
+  }
+
+  void _endSwitchLoading() {
+    if (_switchLoading.value) _switchLoading.value = false;
+  }
+
   @override
   void dispose() {
     requestId += 1;
     // Drop the (now shared) controller reference so its platform WebView can be
     // collected once the widget subtree is gone.
     _controller = null;
+    _switchLoading.dispose();
     ArticlePage._scheduleSelectionUpdate();
     super.dispose();
   }
@@ -494,6 +513,7 @@ class ArticlePageState extends State<ArticlePage> {
 
   void _setLoadState(int currId, _ArticleLoadState state) {
     if (!mounted || currId != requestId) return;
+    _endSwitchLoading();
     setState(() {
       loaded = state;
       navigated = state == _ArticleLoadState.Success;
@@ -620,6 +640,7 @@ class ArticlePageState extends State<ArticlePage> {
     if (_target == SourceOpenTarget.Local ||
         _target == SourceOpenTarget.FullContent)
       return;
+    _endSwitchLoading();
     setState(() {
       loaded = _ArticleLoadState.Success;
       _everLoaded = true;
@@ -679,6 +700,7 @@ class ArticlePageState extends State<ArticlePage> {
 
   void _loadOpenTarget(RSSItem item, RSSSource? source) {
     requestId += 1;
+    _beginSwitchLoading(requestId);
     loaded = _ArticleLoadState.Loading;
     navigated = false;
     // Reset any bar hide from the previous mode so switching reader <-> webpage
@@ -803,6 +825,35 @@ class ArticlePageState extends State<ArticlePage> {
             },
           ),
           bottom: false,
+          ),
+          // Delayed, non-blocking cue when switching between already-rendered
+          // articles/modes. The old page stays readable underneath.
+          IgnorePointer(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _switchLoading,
+              builder: (context, active, _) {
+                if (!active) return const SizedBox.shrink();
+                // Below the overlapping navigation bar (segmented control), so
+                // the cue is never hidden behind it.
+                final top = MediaQuery.paddingOf(context).top + 220;
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: top),
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: CupertinoColors.systemBackground
+                            .resolveFrom(context)
+                            .withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const CupertinoActivityIndicator(radius: 8),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         ]);
         return PopScope(

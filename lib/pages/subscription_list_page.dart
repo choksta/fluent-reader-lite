@@ -74,6 +74,10 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
     final target = Store.getPageScroll(_scrollKey);
     if (target <= 0 || !mounted) return;
     _restoring = true;
+    // jumpTo dispatches a drag-less ScrollUpdateNotification; without this
+    // guard the home page treats it as a finger swipe and hides the capsule
+    // bar permanently (no ScrollEnd arrives afterwards).
+    widget.scrollTopNotifier.restoring = true;
     try {
       // Sources may arrive a frame or two after the first build; wait until
       // the list actually has scrollable extent before jumping.
@@ -87,6 +91,7 @@ class _SubscriptionListPageState extends State<SubscriptionListPage> {
       _scrollController.jumpTo(target.clamp(0.0, max));
     } finally {
       _restoring = false;
+      widget.scrollTopNotifier.restoring = false;
     }
   }
 

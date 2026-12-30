@@ -294,13 +294,14 @@ class _ItemListPageState extends State<ItemListPage> {
 
   bool _onScroll(ScrollNotification scrollInfo) {
     var feed = getFeed();
-    if (!ModalRoute.of(context)!.isCurrent ||
-        !feed.initialized ||
-        feed.loading ||
-        feed.allLoaded) {
-      return true;
-    }
-    if (scrollInfo.metrics.extentAfter == 0.0 &&
+    // Never consume the notification: home_page listens above us to hide the
+    // floating tab bar while scrolling. Prefetch before hitting the bottom so
+    // reaching the end of the loaded page does not show a spinner.
+    if (ModalRoute.of(context)!.isCurrent &&
+        feed.initialized &&
+        !feed.loading &&
+        !feed.allLoaded &&
+        scrollInfo.metrics.extentAfter < 400 &&
         scrollInfo.metrics.pixels >= scrollInfo.metrics.maxScrollExtent * 0.8 &&
         (lastLoadedMore == null ||
             DateTime.now().difference(lastLoadedMore!).inSeconds > 1)) {

@@ -83,7 +83,8 @@ class _AppLifecycle with WidgetsBindingObserver {
       });
       if (Global.server != null) Global.server!.restart();
       final syncModel = Global.syncModel!;
-      if (Global.globalModel!.syncOnStart &&
+      if (!Global.coldStartSyncing &&
+          Global.globalModel!.syncOnStart &&
           (DateTime.now().difference(syncModel.lastSynced).inMinutes >= 10 ||
               !syncModel.lastSyncSuccess)) {
         // Not awaited: runs in the background. If the app just came back the
