@@ -34,10 +34,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,7 +51,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.Path
@@ -59,9 +63,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -69,6 +78,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -126,6 +136,8 @@ class NativeArticleActivity : ComponentActivity() {
     private var animating = false
     private var rawHtmlCache: String? = null
     private var initialLoadStarted = false
+    private var commentVisible by mutableStateOf(false)
+    private var commentText by mutableStateOf("0")
 
     private val density get() = resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
@@ -182,6 +194,7 @@ class NativeArticleActivity : ComponentActivity() {
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                if (target == 2) commentVisible = false
                 // A synchronous evaluate here can run before the new document
                 // commits and get discarded with the outgoing page; retry once
                 // the frame is committed (idempotent guards inside the JS).
@@ -399,6 +412,8 @@ class NativeArticleActivity : ComponentActivity() {
         updateSegments()
         barOffsetDp = 0f
         applyBars(false)
+        commentVisible = false
+        commentText = "0"
         when (t) {
             0 -> loadTemplate(args.optString("content"), false)
             1 -> loadFull(previous)
@@ -559,6 +574,13 @@ class NativeArticleActivity : ComponentActivity() {
                     applyBars(true)
                 }
             }
+            message == "commentOff" -> {
+                commentVisible = false
+            }
+            message.startsWith("comment:") -> {
+                commentText = message.substring("comment:".length).trim().ifEmpty { "0" }
+                commentVisible = true
+            }
             message.startsWith("posraw:") -> {
                 message.substring("posraw:".length).toDoubleOrNull()?.let { rawPos = it }
             }
@@ -572,6 +594,13 @@ class NativeArticleActivity : ComponentActivity() {
             message == "swipe:prev" -> if (!args.isNull("prevId")) finishWithAction("prev")
             // "success" / "failure" need no native handling beyond logging.
         }
+    }
+
+    private fun jumpToComments() {
+        webView.evaluateJavascript(
+            "(function(){try{return (window.__frliteJumpComment&&window.__frliteJumpComment())||false}catch(e){return false}})()",
+            null
+        )
     }
 
     private fun finishWithAction(act: String) {
@@ -678,6 +707,120 @@ class NativeArticleActivity : ComponentActivity() {
                         onClick = { finishWithAction("next") }
                     )
                 }
+            }
+
+            if (commentVisible) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = 14.dp,
+                            bottom = bottomPad + CAPSULE_HEIGHT_DP.dp + 10.dp
+                        )
+                ) {
+                    CommentGlassButton(
+                        backdrop = backdrop,
+                        surfaceTint = surfaceTint,
+                        fgColor = fgColor,
+                        count = commentText,
+                        onClick = { jumpToComments() }
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CommentGlassButton(
+        backdrop: Backdrop,
+        surfaceTint: ComposeColor,
+        fgColor: ComposeColor,
+        count: String,
+        onClick: () -> Unit
+    ) {
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val scale by animateFloatAsState(
+            targetValue = if (pressed) 0.88f else 1f,
+            label = "commentButtonScale"
+        )
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { RoundedCornerShape(50) },
+                    effects = {
+                        vibrancy()
+                        blur(2.dp.toPx())
+                        lens(11.dp.toPx(), 26.dp.toPx())
+                    },
+                    onDrawSurface = { drawRect(surfaceTint) }
+                )
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(24.dp)) {
+                val u = size.width / 24f
+                val stroke = Stroke(
+                    width = 1.9f * u,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+                drawRoundRect(
+                    color = fgColor,
+                    topLeft = Offset(3f * u, 4f * u),
+                    size = Size(18f * u, 13.5f * u),
+                    cornerRadius = CornerRadius(4f * u, 4f * u),
+                    style = stroke
+                )
+                val tail = Path()
+                tail.moveTo(8.2f * u, 17.5f * u)
+                tail.lineTo(7.2f * u, 21.5f * u)
+                tail.lineTo(12.4f * u, 17.5f * u)
+                drawPath(path = tail, color = fgColor, style = stroke)
+                drawLine(
+                    color = fgColor,
+                    start = Offset(7.2f * u, 9f * u),
+                    end = Offset(16.8f * u, 9f * u),
+                    strokeWidth = 1.7f * u,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = fgColor,
+                    start = Offset(7.2f * u, 12.6f * u),
+                    end = Offset(13.6f * u, 12.6f * u),
+                    strokeWidth = 1.7f * u,
+                    cap = StrokeCap.Round
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-3).dp, y = 3.dp)
+                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .background(ComposeColor(0xFFD22222), RoundedCornerShape(50))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BasicText(
+                    text = count,
+                    style = TextStyle(
+                        color = ComposeColor.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 11.sp
+                    )
+                )
             }
         }
     }
@@ -845,6 +988,11 @@ class NativeArticleActivity : ComponentActivity() {
         sb.append("b.style.setProperty('padding-top',top+'px','important');")
         sb.append("b.style.setProperty('padding-bottom',bottom+'px','important');}")
         sb.append("pad();")
+        sb.append("if(/(^|\\.)ithome\\.com$/.test(location.hostname||'')){")
+        sb.append("var its=document.getElementById('frlite-it-css');")
+        sb.append("if(!its){its=document.createElement('style');its.id='frlite-it-css';")
+        sb.append("its.textContent='.footer{display:none!important}.fixed-btn{display:none!important}';")
+        sb.append("(document.head||document.documentElement).appendChild(its);}}")
         if (wbCss.isNotEmpty()) {
             sb.append("var fs=document.getElementById('frlite-wght');")
             sb.append("if(!fs){fs=document.createElement('style');fs.id='frlite-wght';")
@@ -924,6 +1072,31 @@ class NativeArticleActivity : ComponentActivity() {
         } else {
             sb.append("window.__frliteRawPos=true;")
         }
+
+        // IT之家: replace their fixed footer with our native glass comment
+        // button (count synced via message). The page's own comment handler is
+        // just a scroll to .con-box .comment, which we reproduce here.
+        sb.append("(function(){var host=location.hostname||'';")
+        sb.append("var isIT=/(^|\\.)ithome\\.com$/.test(host)||!!document.querySelector('.footer .ft .comment-num');")
+        sb.append("if(!isIT)return;")
+        sb.append("var st=document.getElementById('frlite-it-css');")
+        sb.append("if(!st){st=document.createElement('style');st.id='frlite-it-css';")
+        sb.append("st.textContent='.footer{display:none!important}.fixed-btn{display:none!important}';")
+        sb.append("(document.head||document.documentElement).appendChild(st);}")
+        sb.append("window.__frliteJumpComment=function(){")
+        sb.append("var el=document.querySelector('.con-box .comment')||document.querySelector('.comment');")
+        sb.append("if(!el)return false;")
+        sb.append("var y=el.getBoundingClientRect().top+(window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0);")
+        sb.append("try{window.scrollTo({top:y,behavior:'smooth'});}catch(e){window.scrollTo(0,y);}return true;};")
+        sb.append("function cpost(m){try{NativeArticle.post(m)}catch(e){}}")
+        sb.append("var shown=false,last=null;")
+        sb.append("function upd(){var n=document.querySelector('.footer .ft .comment-num');")
+        sb.append("if(!n){if(shown){shown=false;cpost('commentOff');}return;}")
+        sb.append("var t=n.querySelector('.comment-number');var v=t?(t.textContent||'').trim():'';")
+        sb.append("if(!v&&t)v=(t.getAttribute('data-news-comment-count')||'').trim();")
+        sb.append("if(!v)v='0';")
+        sb.append("if(!shown||v!==last){shown=true;last=v;cpost('comment:'+v);}}")
+        sb.append("upd();setInterval(upd,700);})();")
 
         // Shift publisher pinned bottom bars above our floating capsule, and
         // slide them down/up together with it so they never float in the middle
