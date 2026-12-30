@@ -272,11 +272,12 @@ class ArticlePageState extends State<ArticlePage> {
           onPageStarted: (_) {
             _pagePaddingInjected = false;
             if (mounted) _onPageReady();
-            // Inject padding as soon as the document starts, before first
-            // paint. Doing it in onPageFinished relaid out the page and showed
-            // as a visible top jump when switching modes.
+            // Inject padding and system font weight as a stylesheet attached to
+            // documentElement before <body> exists. Setting body padding later
+            // via a 50ms polling loop made already-painted content jump down.
             if (mounted && _rawWebPage) {
               _injectRawPagePadding();
+              _injectRawFontWeight();
             }
           },
           onPageFinished: (_) {
@@ -285,7 +286,6 @@ class ArticlePageState extends State<ArticlePage> {
             // redirect). Re-injecting padding on finish duplicated the full-DOM
             // fixed-bar scan during first paint.
             if (mounted && _rawWebPage) _injectRawScrollHook();
-            if (mounted && _rawWebPage) _injectRawFontWeight();
             // Re-inject on every finish: publisher pages often redirect or
             // reload once (www -> m, consent bounce). The JS guard skips the
             // same document; a fresh document gets the restore again.
@@ -403,14 +403,19 @@ class ArticlePageState extends State<ArticlePage> {
     final toolbarHeight = (Global.isTablet(context) ? 50.0 : 44.0).toInt();
     final bottom = readerBarBlurEnabled ? toolbarHeight + p.bottom.toInt() : 0;
     _controller?.runJavaScript(
-      '(function(){function pad(){'
-      'var b=document.body;if(!b)return false;'
-      // Only pad body: padding on both html and body nests and doubles the
-      // gap. This single pad equals just the floating bar height.
+      '(function(){'
+      // Attach the padding as a stylesheet on documentElement immediately,
+      // before <body> exists: body is born with the correct padding instead of
+      // painting once at the top and jumping down when a polling tick fires.
+      'var st=document.getElementById("frlite-pad");'
+      'if(!st){st=document.createElement("style");st.id="frlite-pad";'
+      'st.textContent="body{padding-top:${top}px!important;padding-bottom:${bottom}px!important}";'
+      '(document.head||document.documentElement).appendChild(st);}'
+      'function pad(){var b=document.body;if(!b)return false;'
       'b.style.setProperty("padding-top","${top}px","important");'
       'b.style.setProperty("padding-bottom","${bottom}px","important");'
       'return true;}'
-      'var n=0,t=setInterval(function(){if(pad()||++n>50)clearInterval(t)},50);'
+      'pad();'
       // Publisher pages pin their own bars (comment/compose/back-to-top) with
       // position:fixed at the bottom. Body padding cannot move those — shift
       // them up by the toolbar height so they clear our bar without shrinking
